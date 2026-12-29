@@ -9,9 +9,12 @@ Seule partie existante : l'application Flutter dans `flutter/`. Étapes 1
 ordinateur) et 3 (interface téléphone, lecture en arrière-plan sur iPhone et
 Android), 4 (Navidrome) et 5 (hors ligne) faites ; étapes 6 (Android Auto,
 validée sur l'émulateur Android Automotive) et 7 (CarPlay, validée sur le
-simulateur iOS) codées, essais en voiture à faire. Pas encore de lecture
-sous Windows (`just_audio` et `audio_service` n'y ont
-pas d'implémentation : le gestionnaire audio y tourne sans `AudioService.init`).
+simulateur iOS) codées, essais en voiture à faire ; étape 8 (Windows) codée,
+non essayée. Sous Windows, `just_audio_windows` (WinRT MediaPlayer) lit et
+`audio_service_win` alimente les contrôles multimédia du système (SMTC) via
+le même `AudioService.init`. Windows ne se compile pas depuis macOS : job
+`windows` de `.github/workflows/flutter_ci.yml` (artefact
+`sonerezh-windows`), à côté du job Linux formatage/analyse/tests.
 
 Objectif, contraintes et décisions du projet : page
 `~/Documents/Projects/zensical/docs/projects/sonerezh.md` de la base Zensical

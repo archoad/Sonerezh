@@ -1,0 +1,56 @@
+# Contrôles à chaque envoi sur main : formatage, analyse et tests (Linux),
+# puis compilation Windows, impossible depuis macOS. L'appli Windows
+# compilée est téléchargeable comme artefact du run (14 jours).
+name: Flutter CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Formatage, analyse et tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: flutter
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: dart format --output=none --set-exit-if-changed lib test
+      - run: flutter analyze
+      - run: flutter test
+
+  windows:
+    name: Application Windows
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: flutter
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build windows --release
+      - name: Archive
+        shell: pwsh
+        run: Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath sonerezh-windows.zip -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sonerezh-windows
+          path: flutter/sonerezh-windows.zip
+          retention-days: 14
+          if-no-files-found: error

@@ -66,19 +66,18 @@ Future<void> main() async {
     offline: offline,
   );
 
-  // audio_service n'existe pas sous Windows : le gestionnaire y fonctionne
-  // seul, sans intégration au système.
-  final handler = Platform.isWindows
-      ? SonerezhAudioHandler()
-      : await AudioService.init(
-          builder: SonerezhAudioHandler.new,
-          config: const AudioServiceConfig(
-            androidNotificationChannelId: 'io.archoad.sonerezh.playback',
-            androidNotificationChannelName: 'Lecture',
-            androidNotificationIcon: 'drawable/ic_stat_sonerezh',
-            androidBrowsableRootExtras: MediaLibrary.rootExtras,
-          ),
-        );
+  // Sous Windows, just_audio_windows lit et audio_service_win alimente les
+  // contrôles multimédia du système (SMTC), qui exigent l'identifiant de
+  // canal.
+  final handler = await AudioService.init(
+    builder: SonerezhAudioHandler.new,
+    config: const AudioServiceConfig(
+      androidNotificationChannelId: 'io.archoad.sonerezh.playback',
+      androidNotificationChannelName: 'Lecture',
+      androidNotificationIcon: 'drawable/ic_stat_sonerezh',
+      androidBrowsableRootExtras: MediaLibrary.rootExtras,
+    ),
+  );
 
   final artwork = ArtworkCache(locator.loadArtwork);
   final artworkDirectory = p.join(
