@@ -1,0 +1,97 @@
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:permission_handler/permission_handler.dart';
+
+enum AccessStatus { granted, denied, permanentlyDenied }
+
+/// Emplacement de la bibliothèque locale selon la plateforme.
+abstract class LibraryLocation {
+  const LibraryLocation();
+
+  factory LibraryLocation.forPlatform() {
+    if (Platform.isIOS) return const IosLibraryLocation();
+    if (Platform.isAndroid) return const AndroidLibraryLocation();
+    return const DesktopLibraryLocation();
+  }
+
+  /// Dossier imposé par la plateforme, ou `null` si l'utilisateur choisit.
+  Future<String?> fixedRoot() async => null;
+
+  /// Dossier proposé au premier lancement.
+  String? suggestedRoot() => null;
+
+  /// Vrai si un sélecteur de dossier utilisable par `dart:io` existe.
+  bool get canChooseFolder => false;
+
+  /// Demande l'accès en lecture si la plateforme l'exige.
+  Future<AccessStatus> ensureAccess() async => AccessStatus.granted;
+
+  /// Ouvre les réglages de l'application (accès refusé définitivement).
+  Future<void> openSettings() async {}
+}
+
+/// macOS et Windows : dossier au choix, `~/Music` proposé.
+class DesktopLibraryLocation extends LibraryLocation {
+  const DesktopLibraryLocation();
+
+  @override
+  bool get canChooseFolder => true;
+
+  /// Dans le sandbox macOS, `HOME` désigne le conteneur de l'application,
+  /// dont le lien `Music` pointe vers le vrai `~/Music`.
+  @override
+  String? suggestedRoot() {
+    final home = Platform.isWindows
+        ? Platform.environment['USERPROFILE']
+        : Platform.environment['HOME'];
+    if (home == null) return null;
+    final music = Directory(p.join(home, 'Music'));
+    if (!music.existsSync()) return null;
+    try {
+      return music.resolveSymbolicLinksSync();
+    } on FileSystemException {
+      return music.path;
+    }
+  }
+}
+
+/// iOS : le dossier Documents de l'application, visible dans l'app Fichiers
+/// (« Sur mon iPhone › Sonerezh ») et dans le Finder. Son chemin absolu
+/// change à chaque mise à jour : il est recalculé à chaque lancement.
+class IosLibraryLocation extends LibraryLocation {
+  const IosLibraryLocation();
+
+  @override
+  Future<String?> fixedRoot() async =>
+      (await getApplicationDocumentsDirectory()).path;
+}
+
+/// Android : le dossier public Musique, lu avec l'autorisation « Musique et
+/// audio ». Le sélecteur de dossier Android renvoie une URI `content://`,
+/// inutilisable par `dart:io` : pas de choix de dossier pour l'instant.
+class AndroidLibraryLocation extends LibraryLocation {
+  const AndroidLibraryLocation();
+
+  static const musicDirectory = '/storage/emulated/0/Music';
+
+  @override
+  String? suggestedRoot() => musicDirectory;
+
+  @override
+  Future<AccessStatus> ensureAccess() async {
+    // READ_MEDIA_AUDIO depuis Android 13, READ_EXTERNAL_STORAGE avant.
+    final statuses = await [Permission.audio, Permission.storage].request();
+    if (statuses.values.any((s) => s.isGranted || s.isLimited)) {
+      return AccessStatus.granted;
+    }
+    if (statuses.values.any((s) => s.isPermanentlyDenied)) {
+      return AccessStatus.permanentlyDenied;
+    }
+    return AccessStatus.denied;
+  }
+
+  @override
+  Future<void> openSettings() => openAppSettings();
+}
