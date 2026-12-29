@@ -288,12 +288,7 @@ class _AlbumsPage extends StatelessWidget {
                 ?artist,
                 if (duration != null) S.albumDuration(duration),
               ].join(' · '),
-              leading: ArtworkImage(
-                path: album.artworkSourceId == null
-                    ? null
-                    : app.library.pathOfLocal(album.artworkSourceId!),
-                size: 48,
-              ),
+              leading: ArtworkImage(artworkRef: album.artworkRef, size: 48),
               onTap: () {
                 browser.selectAlbum(album.key);
                 _push(context, _TracksPage(title: S.album(album.title)));
@@ -340,10 +335,7 @@ class _TracksPage extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
                 child: Row(
                   children: [
-                    ArtworkImage(
-                      path: art.hasArtwork ? app.library.pathOf(art) : null,
-                      size: 44,
-                    ),
+                    ArtworkImage(artworkRef: artworkRefOf(art), size: 44),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
@@ -395,7 +387,6 @@ class _AlbumHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final app = AppScope.of(context);
     final theme = Theme.of(context);
     final row = tracks.first.row;
     final art = tracks.firstWhere(
@@ -410,10 +401,7 @@ class _AlbumHero extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       child: Column(
         children: [
-          ArtworkImage(
-            path: art.row.hasArtwork ? app.library.pathOf(art.row) : null,
-            size: size,
-          ),
+          ArtworkImage(artworkRef: artworkRefOf(art.row), size: size),
           const SizedBox(height: 16),
           Text(
             S.album(row.album),

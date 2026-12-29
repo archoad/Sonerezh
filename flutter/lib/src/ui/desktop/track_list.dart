@@ -52,7 +52,7 @@ class _TrackListState extends State<TrackList> {
                       tracks: tracks,
                       first: entry.index,
                       count: entry.count,
-                      path: app.library.pathOf(tracks[entry.artworkIndex].row),
+                      artworkRef: artworkRefOf(tracks[entry.artworkIndex].row),
                     );
                   }
                   final item = tracks[entry.index];
@@ -120,13 +120,13 @@ class _AlbumHeader extends StatelessWidget {
     required this.tracks,
     required this.first,
     required this.count,
-    required this.path,
+    required this.artworkRef,
   });
 
   final List<TrackItem> tracks;
   final int first;
   final int count;
-  final String? path;
+  final String? artworkRef;
 
   @override
   Widget build(BuildContext context) {
@@ -139,7 +139,7 @@ class _AlbumHeader extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 16, 12, 6),
       child: Row(
         children: [
-          ArtworkImage(path: row.hasArtwork ? path : null, size: 56),
+          ArtworkImage(artworkRef: artworkRef, size: 56),
           const SizedBox(width: 12),
           Expanded(
             child: Column(

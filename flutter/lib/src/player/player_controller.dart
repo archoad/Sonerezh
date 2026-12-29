@@ -10,16 +10,17 @@ import '../catalog/catalog_database.dart';
 import '../ui/strings.dart';
 import 'audio_handler.dart';
 
-typedef TrackPathResolver = String? Function(TrackRow track);
+/// Adresse du son d'un morceau (fichier ou flux) ; `null` si indisponible.
+typedef TrackUriResolver = Uri? Function(TrackRow track);
 
 /// Fournit un fichier de pochette pour l'écran verrouillé, qui n'accepte
-/// qu'une URI.
-typedef ArtworkFileProvider = Future<Uri?> Function(String trackPath);
+/// qu'une URI, d'après une référence `artworkRefOf`.
+typedef ArtworkFileProvider = Future<Uri?> Function(String artworkRef);
 
 /// Façade de lecture pour l'interface : file, morceau en cours, commandes.
 class PlayerController extends ChangeNotifier {
   PlayerController({
-    required this._resolvePath,
+    required this._resolveUri,
     required this.handler,
     this._artworkFile,
   }) {
@@ -34,13 +35,12 @@ class PlayerController extends ChangeNotifier {
     ];
   }
 
-  final TrackPathResolver _resolvePath;
+  final TrackUriResolver _resolveUri;
   final ArtworkFileProvider? _artworkFile;
   final SonerezhAudioHandler handler;
   late final List<StreamSubscription<Object?>> _subscriptions;
 
   var _queue = const <TrackItem>[];
-  var _paths = const <String>[];
   String? _error;
 
   AudioPlayer get _player => handler.player;
@@ -64,22 +64,19 @@ class PlayerController extends ChangeNotifier {
   /// comme un double-clic dans iTunes.
   Future<void> playQueue(List<TrackItem> items, int start) async {
     final queue = <TrackItem>[];
-    final paths = <String>[];
     final media = <MediaItem>[];
     final sources = <AudioSource>[];
     var initialIndex = 0;
     for (var i = 0; i < items.length; i++) {
-      final path = _resolvePath(items[i].row);
-      if (path == null) continue;
+      final uri = _resolveUri(items[i].row);
+      if (uri == null) continue;
       if (i == start) initialIndex = queue.length;
       queue.add(items[i]);
-      paths.add(path);
-      media.add(mediaItemFor(items[i], path));
-      sources.add(AudioSource.file(path, tag: items[i].row.id));
+      media.add(mediaItemFor(items[i]));
+      sources.add(AudioSource.uri(uri, tag: items[i].row.id));
     }
     if (sources.isEmpty) return;
     _queue = queue;
-    _paths = paths;
     _error = null;
     notifyListeners();
     try {
@@ -98,12 +95,13 @@ class PlayerController extends ChangeNotifier {
   Future<void> previous() => handler.skipToPrevious();
   Future<void> seek(Duration position) => handler.seek(position);
 
-  /// Élément présenté au système pour un morceau.
-  static MediaItem mediaItemFor(TrackItem item, String path) {
+  /// Élément présenté au système pour un morceau. L'identifiant ne contient
+  /// ni chemin ni URL de flux (où figure la clé d'API).
+  static MediaItem mediaItemFor(TrackItem item) {
     final row = item.row;
     final ms = row.durationMs;
     return MediaItem(
-      id: path,
+      id: '${row.source.name}:${row.sourceId}',
       title: row.title ?? S.untitled,
       // En classique, le compositeur sous le titre ; l'album en dessous.
       artist: S.composer(item.composers),
@@ -117,10 +115,11 @@ class PlayerController extends ChangeNotifier {
     final index = _player.currentIndex;
     final provider = _artworkFile;
     if (provider == null || index == null || index >= _queue.length) return;
-    if (!_queue[index].row.hasArtwork) return;
+    final ref = artworkRefOf(_queue[index].row);
+    if (ref == null) return;
     final items = handler.queue.value;
     if (index >= items.length || items[index].artUri != null) return;
-    final uri = await provider(_paths[index]);
+    final uri = await provider(ref);
     if (uri == null || _player.currentIndex != index) return;
     handler.updateItem(index, items[index].copyWith(artUri: uri));
   }
@@ -147,16 +146,16 @@ String stableKey(String value) {
   return hash.toRadixString(16).padLeft(8, '0');
 }
 
-/// Écrit au besoin la pochette d'un morceau dans [directory] et renvoie son
+/// Écrit au besoin la pochette [artworkRef] dans [directory] et renvoie son
 /// URI de fichier.
 Future<Uri?> writeArtworkFile(
   String directory,
-  String trackPath,
-  Future<Uint8List?> Function(String path) load,
+  String artworkRef,
+  Future<Uint8List?> Function(String ref) load,
 ) async {
-  final file = File(p.join(directory, '${stableKey(trackPath)}.img'));
+  final file = File(p.join(directory, '${stableKey(artworkRef)}.img'));
   if (await file.exists()) return file.uri;
-  final bytes = await load(trackPath);
+  final bytes = await load(artworkRef);
   if (bytes == null) return null;
   await file.parent.create(recursive: true);
   await file.writeAsBytes(bytes, flush: true);

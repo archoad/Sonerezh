@@ -1,0 +1,20 @@
+# Icônes de l'application, générées par : dart run flutter_launcher_icons
+# Sources dans assets/icon/ : sonerezh.svg (original), sonerezh.png (1024 px,
+# pleine page), sonerezh_foreground.png (symbole seul, zone sûre Android),
+# sonerezh_macos.png (carré arrondi de la grille Apple).
+flutter_launcher_icons:
+  image_path: "assets/icon/sonerezh.png"
+  android: true
+  adaptive_icon_background: "#08275e"
+  adaptive_icon_foreground: "assets/icon/sonerezh_foreground.png"
+  adaptive_icon_monochrome: "assets/icon/sonerezh_foreground.png"
+  ios: true
+  remove_alpha_ios: true
+  background_color_ios: "#08275e"
+  macos:
+    generate: true
+    image_path: "assets/icon/sonerezh_macos.png"
+  windows:
+    generate: true
+    image_path: "assets/icon/sonerezh.png"
+    icon_size: 256

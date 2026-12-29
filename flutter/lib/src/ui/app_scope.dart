@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../browser/browser_controller.dart';
 import '../library/library_controller.dart';
+import '../navidrome/navidrome_controller.dart';
 import '../player/player_controller.dart';
 import 'artwork_cache.dart';
 
@@ -10,6 +11,7 @@ class AppScope extends InheritedWidget {
   const AppScope({
     super.key,
     required this.library,
+    required this.navidrome,
     required this.browser,
     required this.player,
     required this.artwork,
@@ -17,6 +19,7 @@ class AppScope extends InheritedWidget {
   });
 
   final LibraryController library;
+  final NavidromeController navidrome;
   final BrowserController browser;
   final PlayerController player;
   final ArtworkCache artwork;

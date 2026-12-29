@@ -5,11 +5,12 @@ import 'package:material_ui/material_ui.dart';
 import '../app_scope.dart';
 import '../theme.dart';
 
-/// Pochette lue dans les tags du fichier [path] ; icône neutre à défaut.
+/// Pochette désignée par [artworkRef] (voir `artworkRefOf`) ; icône neutre
+/// à défaut.
 class ArtworkImage extends StatelessWidget {
-  const ArtworkImage({super.key, required this.path, required this.size});
+  const ArtworkImage({super.key, required this.artworkRef, required this.size});
 
-  final String? path;
+  final String? artworkRef;
   final double size;
 
   @override
@@ -25,13 +26,13 @@ class ArtworkImage extends StatelessWidget {
         color: theme.secondaryText,
       ),
     );
-    final path = this.path;
+    final ref = artworkRef;
     return ClipRRect(
       borderRadius: BorderRadius.circular(size > 40 ? 6 : 4),
-      child: path == null
+      child: ref == null
           ? placeholder
           : FutureBuilder<Uint8List?>(
-              future: AppScope.of(context).artwork.load(path),
+              future: AppScope.of(context).artwork.load(ref),
               builder: (context, snapshot) {
                 final bytes = snapshot.data;
                 if (bytes == null) return placeholder;

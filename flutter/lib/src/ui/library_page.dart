@@ -10,9 +10,11 @@ import 'app_scope.dart';
 import 'desktop/browser_columns.dart';
 import 'desktop/player_bar.dart';
 import 'desktop/track_list.dart';
+import 'navidrome_page.dart';
 import 'phone/phone_library.dart';
 import 'strings.dart';
 import 'theme.dart';
+import 'widgets/sonerezh_logo.dart';
 
 /// Largeur à partir de laquelle on passe au navigateur en colonnes
 /// (tablette, ordinateur).
@@ -60,25 +62,34 @@ class _LibraryPageState extends State<LibraryPage> {
         child: Focus(
           autofocus: true,
           child: ListenableBuilder(
-            listenable: Listenable.merge([app.library, app.browser]),
+            listenable: Listenable.merge([
+              app.library,
+              app.browser,
+              app.navidrome,
+            ]),
             builder: (context, _) {
               final library = app.library;
-              if (library.access != AccessStatus.granted) {
-                return _AccessDenied(library: library);
-              }
-              if (library.root == null || library.rootUnreadable) {
-                return _Welcome(library: library);
+              final navidrome = app.navidrome;
+              // Avec Navidrome, la bibliothèque locale devient facultative.
+              if (!navidrome.connected) {
+                if (library.access != AccessStatus.granted) {
+                  return _AccessDenied(library: library);
+                }
+                if (library.root == null || library.rootUnreadable) {
+                  return _Welcome(library: library);
+                }
               }
               final empty =
                   app.browser.genres.isEmpty &&
                   !library.scanning &&
-                  library.lastReport != null;
+                  !navidrome.syncing &&
+                  (library.lastReport != null || navidrome.connected);
               return LayoutBuilder(
                 builder: (context, constraints) {
                   final wide = constraints.maxWidth >= wideLayoutBreakpoint;
                   if (empty) return _EmptyLibrary(library: library);
                   if (!wide) {
-                    return PhoneLibrary(actions: _actions(library));
+                    return PhoneLibrary(actions: _actions(context, library));
                   }
                   return const Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -102,8 +113,8 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 }
 
-List<Widget> _actions(LibraryController library) => [
-  if (library.scanning)
+List<Widget> _actions(BuildContext context, LibraryController library) => [
+  if (library.scanning || AppScope.of(context).navidrome.syncing)
     const Padding(
       padding: EdgeInsets.all(14),
       child: SizedBox.square(
@@ -115,8 +126,20 @@ List<Widget> _actions(LibraryController library) => [
     IconButton(
       tooltip: S.rescan,
       icon: const Icon(Icons.refresh),
-      onPressed: library.scan,
+      onPressed: () {
+        library.scan();
+        AppScope.of(context).navidrome.sync();
+      },
     ),
+  IconButton(
+    tooltip: S.navidrome,
+    icon: Icon(
+      AppScope.of(context).navidrome.connected
+          ? Icons.cloud_done_outlined
+          : Icons.cloud_outlined,
+    ),
+    onPressed: () => showNavidromePage(context),
+  ),
   if (library.location.canChooseFolder)
     IconButton(
       tooltip: S.chooseFolder,
@@ -147,6 +170,8 @@ class _Toolbar extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: Row(
         children: [
+          const SonerezhLogo(size: 26),
+          const SizedBox(width: 10),
           Text(
             S.appName,
             style: theme.textTheme.titleMedium?.copyWith(
@@ -173,7 +198,7 @@ class _Toolbar extends StatelessWidget {
                 color: theme.colorScheme.error,
               ),
             ),
-          ..._actions(library),
+          ..._actions(context, library),
         ],
       ),
     );
@@ -183,13 +208,17 @@ class _Toolbar extends StatelessWidget {
 /// Mise en page commune des écrans d'accueil et d'état.
 class _Message extends StatelessWidget {
   const _Message({
-    required this.icon,
+    this.icon,
+    this.logo = false,
     required this.title,
     required this.body,
     this.actions = const [],
   });
 
-  final IconData icon;
+  final IconData? icon;
+
+  /// Affiche l'icône de l'application à la place de [icon].
+  final bool logo;
   final String title;
   final String body;
   final List<Widget> actions;
@@ -206,7 +235,10 @@ class _Message extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(icon, size: 56, color: theme.colorScheme.primary),
+                if (logo)
+                  const SonerezhLogo(size: 96)
+                else
+                  Icon(icon, size: 56, color: theme.colorScheme.primary),
                 const SizedBox(height: 16),
                 Text(
                   title,
@@ -241,7 +273,7 @@ class _Welcome extends StatelessWidget {
   Widget build(BuildContext context) {
     final suggested = library.location.suggestedRoot();
     return _Message(
-      icon: Icons.library_music,
+      logo: true,
       title: S.welcomeTitle,
       body: library.rootUnreadable ? S.folderUnreadable : S.welcomeBody,
       actions: [
@@ -255,9 +287,21 @@ class _Welcome extends StatelessWidget {
             onPressed: () => _chooseFolder(library),
             child: const Text(S.chooseFolder),
           ),
+        const _NavidromeButton(),
       ],
     );
   }
+}
+
+class _NavidromeButton extends StatelessWidget {
+  const _NavidromeButton();
+
+  @override
+  Widget build(BuildContext context) => TextButton.icon(
+    onPressed: () => showNavidromePage(context),
+    icon: const Icon(Icons.cloud_outlined),
+    label: const Text(S.useNavidrome),
+  );
 }
 
 class _AccessDenied extends StatelessWidget {
@@ -277,6 +321,7 @@ class _AccessDenied extends StatelessWidget {
           onPressed: library.retryAccess,
           child: Text(permanently ? S.openSettings : S.grantAccess),
         ),
+        const _NavidromeButton(),
       ],
     );
   }
@@ -304,6 +349,7 @@ class _EmptyLibrary extends StatelessWidget {
             onPressed: () => _chooseFolder(library),
             child: const Text(S.chooseFolder),
           ),
+        if (!AppScope.of(context).navidrome.connected) const _NavidromeButton(),
       ],
     );
   }

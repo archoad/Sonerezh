@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../catalog/catalog_database.dart';
 import '../app_scope.dart';
 import '../strings.dart';
 import '../theme.dart';
@@ -27,9 +28,7 @@ class PlayerBar extends StatelessWidget {
           child: Row(
             children: [
               ArtworkImage(
-                path: row != null && row.hasArtwork
-                    ? app.library.pathOf(row)
-                    : null,
+                artworkRef: row == null ? null : artworkRefOf(row),
                 size: 52,
               ),
               const SizedBox(width: 12),

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../catalog/catalog_database.dart';
 import '../app_scope.dart';
 import '../strings.dart';
 import '../theme.dart';
@@ -40,10 +41,7 @@ class MiniPlayer extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    ArtworkImage(
-                      path: row.hasArtwork ? app.library.pathOf(row) : null,
-                      size: 44,
-                    ),
+                    ArtworkImage(artworkRef: artworkRefOf(row), size: 44),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
@@ -114,10 +112,7 @@ class NowPlayingSheet extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
           child: Column(
             children: [
-              ArtworkImage(
-                path: row.hasArtwork ? app.library.pathOf(row) : null,
-                size: size,
-              ),
+              ArtworkImage(artworkRef: artworkRefOf(row), size: size),
               const SizedBox(height: 24),
               Text(
                 row.title ?? S.untitled,

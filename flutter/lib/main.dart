@@ -11,6 +11,8 @@ import 'src/browser/browser_controller.dart';
 import 'src/catalog/catalog_database.dart';
 import 'src/library/library_controller.dart';
 import 'src/library/library_location.dart';
+import 'src/library/track_locator.dart';
+import 'src/navidrome/navidrome_controller.dart';
 import 'src/player/audio_handler.dart';
 import 'src/player/player_controller.dart';
 import 'src/ui/app_scope.dart';
@@ -29,7 +31,14 @@ Future<void> main() async {
     location: LibraryLocation.forPlatform(),
     onCatalogChanged: browser.refresh,
   );
+  final navidrome = NavidromeController(
+    catalog: catalog,
+    store: const SecureNavidromeStore(),
+    onCatalogChanged: browser.refresh,
+  );
   await library.load();
+  await navidrome.load();
+  final locator = TrackLocator(library: library, navidrome: navidrome);
 
   // audio_service n'existe pas sous Windows : le gestionnaire y fonctionne
   // seul, sans intégration au système.
@@ -40,24 +49,25 @@ Future<void> main() async {
           config: const AudioServiceConfig(
             androidNotificationChannelId: 'io.archoad.sonerezh.playback',
             androidNotificationChannelName: 'Lecture',
+            androidNotificationIcon: 'drawable/ic_stat_sonerezh',
           ),
         );
 
-  final artwork = ArtworkCache();
+  final artwork = ArtworkCache(locator.loadArtwork);
   final artworkDirectory = p.join(
     (await getTemporaryDirectory()).path,
     'artwork',
   );
   final player = PlayerController(
-    resolvePath: library.pathOf,
+    resolveUri: locator.audioUri,
     handler: handler,
-    artworkFile: (path) =>
-        writeArtworkFile(artworkDirectory, path, artwork.load),
+    artworkFile: (ref) => writeArtworkFile(artworkDirectory, ref, artwork.load),
   );
 
   runApp(
     AppScope(
       library: library,
+      navidrome: navidrome,
       browser: browser,
       player: player,
       artwork: artwork,
@@ -69,6 +79,7 @@ Future<void> main() async {
   // le met à jour ensuite.
   await browser.refresh();
   unawaited(library.scan());
+  unawaited(navidrome.sync());
 }
 
 class SonerezhApp extends StatelessWidget {

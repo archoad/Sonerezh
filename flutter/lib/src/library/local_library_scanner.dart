@@ -103,6 +103,7 @@ class LocalLibraryScanner {
           tags: tags,
           fileSize: batch[j].size,
           modifiedAt: batch[j].modified,
+          coverArtId: null,
         ));
         batch[j].isNew ? report.added++ : report.updated++;
       }

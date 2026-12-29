@@ -7,8 +7,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Seule partie existante : l'application Flutter dans `flutter/`. Étapes 1
 (socle : tags, catalogue, analyse locale), 2 (lecture locale, interface
 ordinateur) et 3 (interface téléphone, lecture en arrière-plan sur iPhone et
-Android) faites. Pas encore de Navidrome, de mode hors ligne, d'Android Auto,
-de CarPlay ni de lecture sous Windows (`just_audio` et `audio_service` n'y ont
+Android) faites ; étape 4 (Navidrome) en cours. Pas encore de mode hors ligne,
+d'Android Auto, de CarPlay ni de lecture sous Windows (`just_audio` et `audio_service` n'y ont
 pas d'implémentation : le gestionnaire audio y tourne sans `AudioService.init`).
 
 Objectif, contraintes et décisions du projet : page
@@ -28,7 +28,18 @@ flutter test test/<fichier>_test.dart    # un seul fichier de test
 flutter test --plain-name "<nom>"        # un seul test par nom
 dart format <fichiers modifiés>          # formatage ciblé
 dart run build_runner build              # régénère catalog_database.g.dart (drift)
+dart run flutter_launcher_icons          # régénère les icônes de toutes les plateformes
 ```
+
+Icône : sources dans `flutter/assets/icon/` (`sonerezh.svg` original de
+l'utilisateur, fond `#08275e`, symbole `#f6cd65` ; `sonerezh.png` pleine page ;
+`sonerezh_foreground.png` symbole seul à 640 px de haut pour l'icône adaptative
+Android ; `sonerezh_macos.png` carré arrondi de la grille Apple), configuration
+dans `flutter_launcher_icons.yaml`. Après génération, annuler la modification
+que l'outil fait à tort dans `ios/Runner.xcodeproj/project.pbxproj`
+(`ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS` doit rester à
+`YES`). L'icône de notification Android `drawable-*/ic_stat_sonerezh.png`
+(silhouette blanche) est produite à part depuis le SVG.
 
 Relancer `build_runner` après toute modification des tables ou de
 `@DriftDatabase` dans `lib/src/catalog/catalog_database.dart` ; le fichier
@@ -59,6 +70,19 @@ Android Auto et CarPlay ne lisent que ce catalogue.
   par plateforme : ordinateur = dossier choisi ; iOS = Documents de l'appli
   (imposé, rempli via Finder/Fichiers) ; Android = `/storage/emulated/0/Music`
   après autorisation (`permission_handler`).
+- `navidrome/` : `SubsonicClient` (authentification **par clé d'API seule**,
+  extension OpenSubsonic `apiKeyAuthentication` : jamais de `u`, de mot de
+  passe ni de jeton `t`/`s` ; HTTPS obligatoire ; la clé ne doit apparaître
+  dans aucun journal ni message), `NavidromeSync` (pages `getAlbumList2` pour
+  le drapeau de compilation, puis `search3` vide pour les morceaux ;
+  métadonnées OpenSubsonic, valeurs « [Unknown …] » de Navidrome traitées
+  comme absentes, `track`/`discNumber` à 0 = absents), `NavidromeController`
+  (serveur et clé dans `flutter_secure_storage`, trousseau classique sous
+  macOS).
+- `library/track_locator.dart` : adresse du son (fichier ou flux Navidrome)
+  et chargement des pochettes par référence `local:<chemin relatif>` ou
+  `navidrome:<coverArt>` (`artworkRefOf`). `MediaItem.id` vaut
+  `<source>:<sourceId>`, jamais une URL (elle contient la clé).
 - `util/natural_sort.dart` : `compareNatural`, tri sans casse ni accents, avec
   les nombres comparés par leur valeur. Tous les tris d'affichage passent par
   lui, côté Dart et pas en SQL.
@@ -77,7 +101,7 @@ Android Auto et CarPlay ne lisent que ce catalogue.
   `~/Music`, pas de signet nécessaire) et `files.user-selected.read-only`
   (dossier choisi ailleurs : accès pour la session seulement, signets
   sécurisés à ajouter). La base drift est dans Application Support
-  (`~/Library/Containers/io.archoad.sonerezh/Data/Library/Application Support/`
+  (`~/Library/Containers/io.archoad.sonerezh/Data/Library/Application Support/io.archoad.sonerezh/`
   sur macOS), jamais dans Documents (visible dans l'app Fichiers sur iOS).
 - Configuration native de la lecture en arrière-plan : service et récepteur
   `audio_service` dans `AndroidManifest.xml`, `MainActivity : AudioServiceActivity`,
@@ -87,6 +111,10 @@ Android Auto et CarPlay ne lisent que ce catalogue.
   automatique.
 
 Règles métier codées dans le catalogue :
+
+- Un morceau Navidrome dont la clé `matchKey` (album + titre sans casse) existe
+  aussi en local est masqué partout (clause de `_where`) : la copie locale
+  l'emporte.
 
 - Artiste = **interprète** = artiste de l'album (TPE2), à défaut TPE1 (colonne
   `browseArtist`). Dans la bibliothèque de l'utilisateur, TPE1 contient le

@@ -18,6 +18,30 @@ abstract final class S {
 
   static const chooseFolder = 'Choisir un dossier…';
   static const rescan = 'Analyser à nouveau';
+  static const navidrome = 'Navidrome';
+  static const useNavidrome = 'Se connecter à Navidrome';
+  static const navidromeIntro =
+      'Sonerezh se connecte à Navidrome avec une clé d’API, révocable à tout '
+      'moment : ton mot de passe n’est ni demandé ni conservé. Crée une clé '
+      'pour cet appareil dans l’interface web de Navidrome, puis colle-la '
+      'ci-dessous.';
+  static const navidromeServer = 'Serveur';
+  static const navidromeApiKey = 'Clé d’API';
+  static const navidromeConnect = 'Se connecter';
+  static const navidromeSync = 'Synchroniser';
+  static const navidromeDisconnect = 'Se déconnecter';
+  static const navidromeDisconnectTitle = 'Se déconnecter de Navidrome ?';
+  static const navidromeDisconnectBody =
+      'La clé est effacée de l’appareil et les morceaux du serveur quittent '
+      'la bibliothèque. Les fichiers locaux ne sont pas touchés.';
+  static const navidromeNotSynced = 'Pas encore synchronisé';
+  static String navidromeSyncing(int count) =>
+      'Synchronisation… $count morceaux';
+  static String navidromeSynced(int songs, int albums) =>
+      '$songs morceaux, $albums albums';
+  static const cancel = 'Annuler';
+  static const show = 'Afficher';
+  static const hide = 'Masquer';
   static const welcomeTitle = 'Bienvenue dans Sonerezh';
   static const welcomeBody =
       'Choisis le dossier qui contient ta musique. Seuls les tags des '

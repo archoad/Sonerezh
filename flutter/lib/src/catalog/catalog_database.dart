@@ -17,6 +17,7 @@ const unknownTagValue = '';
 @DataClassName('TrackRow')
 @TableIndex(name: 'tracks_album_key', columns: {#albumKey})
 @TableIndex(name: 'tracks_browse_artist', columns: {#browseArtist})
+@TableIndex(name: 'tracks_match_key', columns: {#matchKey})
 class Tracks extends Table {
   IntColumn get id => integer().autoIncrement()();
   TextColumn get source => textEnum<TrackSource>()();
@@ -43,6 +44,14 @@ class Tracks extends Table {
   TextColumn get work => text().nullable()();
   IntColumn get durationMs => integer().nullable()();
   BoolColumn get hasArtwork => boolean().withDefault(const Constant(false))();
+
+  /// Identifiant de pochette Navidrome (`coverArt`), pour les morceaux de
+  /// cette source.
+  TextColumn get coverArtId => text().nullable()();
+
+  /// Même morceau d'une source à l'autre, voir [matchKeyFor] : un morceau
+  /// Navidrome présent aussi en local est masqué au profit du fichier local.
+  TextColumn get matchKey => text().withDefault(const Constant(''))();
 
   /// Taille et date de modification du fichier local, pour les analyses
   /// incrémentales.
@@ -88,6 +97,23 @@ String albumKeyFor(TrackTags tags) {
 
 String browseArtistFor(TrackTags tags) =>
     tags.albumArtist ?? tags.artist ?? unknownTagValue;
+
+/// Identité d'un morceau indépendante de sa source : album et titre (sans
+/// casse ni espaces de bord). Les numéros de piste et de disque n'y entrent
+/// pas : Navidrome peut les rapporter là où les tags n'en ont pas.
+String matchKeyFor(TrackTags tags) =>
+    '${albumKeyFor(tags)}\u0001${(tags.title ?? '').trim().toLowerCase()}';
+
+/// Référence de la pochette d'un morceau, comprise par le chargeur de
+/// pochettes : `local:<chemin relatif>` ou `navidrome:<coverArt>`.
+String? artworkRefOf(TrackRow row) {
+  if (!row.hasArtwork) return null;
+  return switch (row.source) {
+    TrackSource.local => 'local:${row.sourceId}',
+    TrackSource.navidrome =>
+      row.coverArtId == null ? null : 'navidrome:${row.coverArtId}',
+  };
+}
 
 /// Entrée de la colonne Artistes : un interprète, ou les compilations.
 sealed class ArtistFacet {
@@ -143,7 +169,7 @@ class AlbumEntry {
     required this.compilation,
     this.albumArtist,
     this.sortKey,
-    this.artworkSourceId,
+    this.artworkRef,
     this.durationMs,
   });
 
@@ -153,9 +179,8 @@ class AlbumEntry {
   final String? albumArtist;
   final String? sortKey;
 
-  /// Identifiant (`sourceId`) d'un morceau dont la pochette représente
-  /// l'album.
-  final String? artworkSourceId;
+  /// Pochette représentant l'album, voir [artworkRefOf].
+  final String? artworkRef;
 
   /// Somme des durées des morceaux de la sélection ; `null` si aucune n'est
   /// connue.
@@ -181,6 +206,7 @@ typedef TrackUpsert = ({
   TrackTags tags,
   int? fileSize,
   DateTime? modifiedAt,
+  String? coverArtId,
 });
 
 @DriftDatabase(tables: [Tracks, TrackGenres, TrackComposers])
@@ -199,7 +225,7 @@ class CatalogDatabase extends _$CatalogDatabase {
   );
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -208,6 +234,16 @@ class CatalogDatabase extends _$CatalogDatabase {
       // modification force la relecture de chaque fichier local.
       if (from < 2) {
         await customStatement('UPDATE tracks SET modified_at = NULL');
+      }
+      // v3 : source Navidrome (pochette distante, morceaux en double). La
+      // relecture des fichiers locaux calcule leur clé de correspondance.
+      if (from < 3) {
+        await m.addColumn(tracks, tracks.coverArtId);
+        await m.addColumn(tracks, tracks.matchKey);
+        await m.create(tracksMatchKey);
+        await customStatement(
+          "UPDATE tracks SET modified_at = NULL WHERE source = 'local'",
+        );
       }
     },
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
@@ -226,6 +262,7 @@ class CatalogDatabase extends _$CatalogDatabase {
       tags: tags,
       fileSize: fileSize,
       modifiedAt: modifiedAt,
+      coverArtId: null,
     )),
   );
 
@@ -238,7 +275,7 @@ class CatalogDatabase extends _$CatalogDatabase {
       });
 
   Future<int> _upsert(TrackSource source, TrackUpsert item) async {
-    final (:sourceId, :tags, :fileSize, :modifiedAt) = item;
+    final (:sourceId, :tags, :fileSize, :modifiedAt, :coverArtId) = item;
     final companion = TracksCompanion.insert(
       source: source,
       sourceId: sourceId,
@@ -256,6 +293,8 @@ class CatalogDatabase extends _$CatalogDatabase {
       work: Value(tags.work),
       durationMs: Value(tags.durationMs),
       hasArtwork: Value(tags.hasArtwork),
+      coverArtId: Value(coverArtId),
+      matchKey: Value(matchKeyFor(tags)),
       fileSize: Value(fileSize),
       modifiedAt: Value(modifiedAt),
     );
@@ -312,6 +351,21 @@ class CatalogDatabase extends _$CatalogDatabase {
     };
   }
 
+  /// Morceaux d'une source, par identifiant dans cette source.
+  Future<Map<String, int>> sourceIds(TrackSource source) async {
+    final rows =
+        await (selectOnly(tracks)
+              ..addColumns([tracks.id, tracks.sourceId])
+              ..where(tracks.source.equalsValue(source)))
+            .map((r) => MapEntry(r.read(tracks.sourceId)!, r.read(tracks.id)!))
+            .get();
+    return Map.fromEntries(rows);
+  }
+
+  /// Retire tous les morceaux d'une source.
+  Future<void> deleteSource(TrackSource source) =>
+      (delete(tracks)..where((t) => t.source.equalsValue(source))).go();
+
   /// Supprime des morceaux (et, en cascade, leurs genres et compositeurs).
   Future<void> deleteTracks(Iterable<int> ids) async {
     final all = ids.toList();
@@ -324,9 +378,12 @@ class CatalogDatabase extends _$CatalogDatabase {
 
   /// Colonne Genres (non filtrée) ; « Genre inconnu » en dernier.
   Future<List<String>> genres() async {
+    final where = _where(const BrowseFilter());
     final rows = await customSelect(
-      'SELECT DISTINCT genre FROM track_genres',
-      readsFrom: {trackGenres},
+      'SELECT DISTINCT g.genre FROM track_genres g '
+      'JOIN tracks t ON t.id = g.track_id ${where.sql}',
+      variables: where.variables,
+      readsFrom: {trackGenres, tracks},
     ).map((r) => r.read<String>('genre')).get();
     return rows..sort(_compareWithUnknownLast);
   }
@@ -392,7 +449,9 @@ class CatalogDatabase extends _$CatalogDatabase {
           'SELECT t.album_key, MIN(t.album) AS album, '
           'MAX(t.compilation) AS compilation, '
           'MIN(t.album_artist) AS album_artist, MIN(t.album_sort) AS album_sort, '
-          'MIN(CASE WHEN t.has_artwork THEN t.source_id END) AS artwork_source_id, '
+          "MIN(CASE WHEN t.has_artwork THEN CASE WHEN t.source = 'local' "
+          "THEN 'local:' || t.source_id ELSE 'navidrome:' || t.cover_art_id "
+          'END END) AS artwork_ref, '
           'SUM(t.duration_ms) AS duration_ms '
           'FROM tracks t ${where.sql} GROUP BY t.album_key',
           variables: where.variables,
@@ -404,7 +463,7 @@ class CatalogDatabase extends _$CatalogDatabase {
             compilation: r.read<bool>('compilation'),
             albumArtist: r.readNullable<String>('album_artist'),
             sortKey: r.readNullable<String>('album_sort'),
-            artworkSourceId: r.readNullable<String>('artwork_source_id'),
+            artworkRef: r.readNullable<String>('artwork_ref'),
             durationMs: r.readNullable<int>('duration_ms'),
           );
         }).get();
@@ -469,7 +528,12 @@ class CatalogDatabase extends _$CatalogDatabase {
 
   /// Clause WHERE portant sur l'alias `t` de la table des morceaux.
   static ({String sql, List<Variable> variables}) _where(BrowseFilter f) {
-    final clauses = <String>[];
+    final clauses = <String>[
+      // Un morceau Navidrome présent aussi en local n'apparaît qu'une fois,
+      // sous sa forme locale.
+      "NOT (t.source = 'navidrome' AND EXISTS (SELECT 1 FROM tracks l "
+          "WHERE l.source = 'local' AND l.match_key = t.match_key))",
+    ];
     final variables = <Variable>[];
     if (f.genre != null) {
       clauses.add(
@@ -498,9 +562,6 @@ class CatalogDatabase extends _$CatalogDatabase {
       clauses.add('t.album_key = ?');
       variables.add(Variable.withString(f.albumKey!));
     }
-    return (
-      sql: clauses.isEmpty ? '' : 'WHERE ${clauses.join(' AND ')}',
-      variables: variables,
-    );
+    return (sql: 'WHERE ${clauses.join(' AND ')}', variables: variables);
   }
 }

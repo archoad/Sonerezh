@@ -47,11 +47,12 @@ void main() {
         compilation: false,
         hasArtwork: false,
         durationMs: 61000,
+        matchKey: '',
       ),
       'Bach',
     );
-    final media = PlayerController.mediaItemFor(item, '/m/a.mp3');
-    expect(media.id, '/m/a.mp3');
+    final media = PlayerController.mediaItemFor(item);
+    expect(media.id, 'local:a.mp3');
     expect(media.title, 'Adagio');
     expect(media.artist, 'Bach');
     expect(media.album, 'Concertos');

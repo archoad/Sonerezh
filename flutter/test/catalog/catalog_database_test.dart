@@ -172,8 +172,8 @@ void main() {
         ('Toccatas', 'Alain'),
         ('Toccatas', 'Koopman'),
       ]);
-      expect(albums.first.artworkSourceId, '4');
-      expect(albums[1].artworkSourceId, isNull);
+      expect(albums.first.artworkRef, 'local:4');
+      expect(albums[1].artworkRef, isNull);
     });
 
     test('filtrés par artiste, ou par « Compilations »', () async {

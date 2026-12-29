@@ -195,6 +195,29 @@ class $TracksTable extends Tracks with TableInfo<$TracksTable, TrackRow> {
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _coverArtIdMeta = const VerificationMeta(
+    'coverArtId',
+  );
+  @override
+  late final GeneratedColumn<String> coverArtId = GeneratedColumn<String>(
+    'cover_art_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _matchKeyMeta = const VerificationMeta(
+    'matchKey',
+  );
+  @override
+  late final GeneratedColumn<String> matchKey = GeneratedColumn<String>(
+    'match_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
   static const VerificationMeta _fileSizeMeta = const VerificationMeta(
     'fileSize',
   );
@@ -236,6 +259,8 @@ class $TracksTable extends Tracks with TableInfo<$TracksTable, TrackRow> {
     work,
     durationMs,
     hasArtwork,
+    coverArtId,
+    matchKey,
     fileSize,
     modifiedAt,
   ];
@@ -362,6 +387,21 @@ class $TracksTable extends Tracks with TableInfo<$TracksTable, TrackRow> {
         hasArtwork.isAcceptableOrUnknown(data['has_artwork']!, _hasArtworkMeta),
       );
     }
+    if (data.containsKey('cover_art_id')) {
+      context.handle(
+        _coverArtIdMeta,
+        coverArtId.isAcceptableOrUnknown(
+          data['cover_art_id']!,
+          _coverArtIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('match_key')) {
+      context.handle(
+        _matchKeyMeta,
+        matchKey.isAcceptableOrUnknown(data['match_key']!, _matchKeyMeta),
+      );
+    }
     if (data.containsKey('file_size')) {
       context.handle(
         _fileSizeMeta,
@@ -457,6 +497,14 @@ class $TracksTable extends Tracks with TableInfo<$TracksTable, TrackRow> {
         DriftSqlType.bool,
         data['${effectivePrefix}has_artwork'],
       )!,
+      coverArtId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cover_art_id'],
+      ),
+      matchKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}match_key'],
+      )!,
       fileSize: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}file_size'],
@@ -504,6 +552,14 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
   final int? durationMs;
   final bool hasArtwork;
 
+  /// Identifiant de pochette Navidrome (`coverArt`), pour les morceaux de
+  /// cette source.
+  final String? coverArtId;
+
+  /// Même morceau d'une source à l'autre, voir [matchKeyFor] : un morceau
+  /// Navidrome présent aussi en local est masqué au profit du fichier local.
+  final String matchKey;
+
   /// Taille et date de modification du fichier local, pour les analyses
   /// incrémentales.
   final int? fileSize;
@@ -526,6 +582,8 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
     this.work,
     this.durationMs,
     required this.hasArtwork,
+    this.coverArtId,
+    required this.matchKey,
     this.fileSize,
     this.modifiedAt,
   });
@@ -573,6 +631,10 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
       map['duration_ms'] = Variable<int>(durationMs);
     }
     map['has_artwork'] = Variable<bool>(hasArtwork);
+    if (!nullToAbsent || coverArtId != null) {
+      map['cover_art_id'] = Variable<String>(coverArtId);
+    }
+    map['match_key'] = Variable<String>(matchKey);
     if (!nullToAbsent || fileSize != null) {
       map['file_size'] = Variable<int>(fileSize);
     }
@@ -619,6 +681,10 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
           ? const Value.absent()
           : Value(durationMs),
       hasArtwork: Value(hasArtwork),
+      coverArtId: coverArtId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(coverArtId),
+      matchKey: Value(matchKey),
       fileSize: fileSize == null && nullToAbsent
           ? const Value.absent()
           : Value(fileSize),
@@ -653,6 +719,8 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
       work: serializer.fromJson<String?>(json['work']),
       durationMs: serializer.fromJson<int?>(json['durationMs']),
       hasArtwork: serializer.fromJson<bool>(json['hasArtwork']),
+      coverArtId: serializer.fromJson<String?>(json['coverArtId']),
+      matchKey: serializer.fromJson<String>(json['matchKey']),
       fileSize: serializer.fromJson<int?>(json['fileSize']),
       modifiedAt: serializer.fromJson<DateTime?>(json['modifiedAt']),
     );
@@ -680,6 +748,8 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
       'work': serializer.toJson<String?>(work),
       'durationMs': serializer.toJson<int?>(durationMs),
       'hasArtwork': serializer.toJson<bool>(hasArtwork),
+      'coverArtId': serializer.toJson<String?>(coverArtId),
+      'matchKey': serializer.toJson<String>(matchKey),
       'fileSize': serializer.toJson<int?>(fileSize),
       'modifiedAt': serializer.toJson<DateTime?>(modifiedAt),
     };
@@ -703,6 +773,8 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
     Value<String?> work = const Value.absent(),
     Value<int?> durationMs = const Value.absent(),
     bool? hasArtwork,
+    Value<String?> coverArtId = const Value.absent(),
+    String? matchKey,
     Value<int?> fileSize = const Value.absent(),
     Value<DateTime?> modifiedAt = const Value.absent(),
   }) => TrackRow(
@@ -723,6 +795,8 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
     work: work.present ? work.value : this.work,
     durationMs: durationMs.present ? durationMs.value : this.durationMs,
     hasArtwork: hasArtwork ?? this.hasArtwork,
+    coverArtId: coverArtId.present ? coverArtId.value : this.coverArtId,
+    matchKey: matchKey ?? this.matchKey,
     fileSize: fileSize.present ? fileSize.value : this.fileSize,
     modifiedAt: modifiedAt.present ? modifiedAt.value : this.modifiedAt,
   );
@@ -759,6 +833,10 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
       hasArtwork: data.hasArtwork.present
           ? data.hasArtwork.value
           : this.hasArtwork,
+      coverArtId: data.coverArtId.present
+          ? data.coverArtId.value
+          : this.coverArtId,
+      matchKey: data.matchKey.present ? data.matchKey.value : this.matchKey,
       fileSize: data.fileSize.present ? data.fileSize.value : this.fileSize,
       modifiedAt: data.modifiedAt.present
           ? data.modifiedAt.value
@@ -786,6 +864,8 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
           ..write('work: $work, ')
           ..write('durationMs: $durationMs, ')
           ..write('hasArtwork: $hasArtwork, ')
+          ..write('coverArtId: $coverArtId, ')
+          ..write('matchKey: $matchKey, ')
           ..write('fileSize: $fileSize, ')
           ..write('modifiedAt: $modifiedAt')
           ..write(')'))
@@ -793,7 +873,7 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     id,
     source,
     sourceId,
@@ -811,9 +891,11 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
     work,
     durationMs,
     hasArtwork,
+    coverArtId,
+    matchKey,
     fileSize,
     modifiedAt,
-  );
+  ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -835,6 +917,8 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
           other.work == this.work &&
           other.durationMs == this.durationMs &&
           other.hasArtwork == this.hasArtwork &&
+          other.coverArtId == this.coverArtId &&
+          other.matchKey == this.matchKey &&
           other.fileSize == this.fileSize &&
           other.modifiedAt == this.modifiedAt);
 }
@@ -857,6 +941,8 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
   final Value<String?> work;
   final Value<int?> durationMs;
   final Value<bool> hasArtwork;
+  final Value<String?> coverArtId;
+  final Value<String> matchKey;
   final Value<int?> fileSize;
   final Value<DateTime?> modifiedAt;
   const TracksCompanion({
@@ -877,6 +963,8 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
     this.work = const Value.absent(),
     this.durationMs = const Value.absent(),
     this.hasArtwork = const Value.absent(),
+    this.coverArtId = const Value.absent(),
+    this.matchKey = const Value.absent(),
     this.fileSize = const Value.absent(),
     this.modifiedAt = const Value.absent(),
   });
@@ -898,6 +986,8 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
     this.work = const Value.absent(),
     this.durationMs = const Value.absent(),
     this.hasArtwork = const Value.absent(),
+    this.coverArtId = const Value.absent(),
+    this.matchKey = const Value.absent(),
     this.fileSize = const Value.absent(),
     this.modifiedAt = const Value.absent(),
   }) : source = Value(source),
@@ -922,6 +1012,8 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
     Expression<String>? work,
     Expression<int>? durationMs,
     Expression<bool>? hasArtwork,
+    Expression<String>? coverArtId,
+    Expression<String>? matchKey,
     Expression<int>? fileSize,
     Expression<DateTime>? modifiedAt,
   }) {
@@ -943,6 +1035,8 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
       if (work != null) 'work': work,
       if (durationMs != null) 'duration_ms': durationMs,
       if (hasArtwork != null) 'has_artwork': hasArtwork,
+      if (coverArtId != null) 'cover_art_id': coverArtId,
+      if (matchKey != null) 'match_key': matchKey,
       if (fileSize != null) 'file_size': fileSize,
       if (modifiedAt != null) 'modified_at': modifiedAt,
     });
@@ -966,6 +1060,8 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
     Value<String?>? work,
     Value<int?>? durationMs,
     Value<bool>? hasArtwork,
+    Value<String?>? coverArtId,
+    Value<String>? matchKey,
     Value<int?>? fileSize,
     Value<DateTime?>? modifiedAt,
   }) {
@@ -987,6 +1083,8 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
       work: work ?? this.work,
       durationMs: durationMs ?? this.durationMs,
       hasArtwork: hasArtwork ?? this.hasArtwork,
+      coverArtId: coverArtId ?? this.coverArtId,
+      matchKey: matchKey ?? this.matchKey,
       fileSize: fileSize ?? this.fileSize,
       modifiedAt: modifiedAt ?? this.modifiedAt,
     );
@@ -1048,6 +1146,12 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
     if (hasArtwork.present) {
       map['has_artwork'] = Variable<bool>(hasArtwork.value);
     }
+    if (coverArtId.present) {
+      map['cover_art_id'] = Variable<String>(coverArtId.value);
+    }
+    if (matchKey.present) {
+      map['match_key'] = Variable<String>(matchKey.value);
+    }
     if (fileSize.present) {
       map['file_size'] = Variable<int>(fileSize.value);
     }
@@ -1077,6 +1181,8 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
           ..write('work: $work, ')
           ..write('durationMs: $durationMs, ')
           ..write('hasArtwork: $hasArtwork, ')
+          ..write('coverArtId: $coverArtId, ')
+          ..write('matchKey: $matchKey, ')
           ..write('fileSize: $fileSize, ')
           ..write('modifiedAt: $modifiedAt')
           ..write(')'))
@@ -1586,6 +1692,10 @@ abstract class _$CatalogDatabase extends GeneratedDatabase {
     'tracks_browse_artist',
     'CREATE INDEX tracks_browse_artist ON tracks (browse_artist)',
   );
+  late final Index tracksMatchKey = Index(
+    'tracks_match_key',
+    'CREATE INDEX tracks_match_key ON tracks (match_key)',
+  );
   late final Index trackGenresGenre = Index(
     'track_genres_genre',
     'CREATE INDEX track_genres_genre ON track_genres (genre)',
@@ -1604,6 +1714,7 @@ abstract class _$CatalogDatabase extends GeneratedDatabase {
     trackComposers,
     tracksAlbumKey,
     tracksBrowseArtist,
+    tracksMatchKey,
     trackGenresGenre,
     trackComposersComposer,
   ];
@@ -1644,6 +1755,8 @@ typedef $$TracksTableCreateCompanionBuilder = TracksCompanion Function({
   Value<String?> work,
   Value<int?> durationMs,
   Value<bool> hasArtwork,
+  Value<String?> coverArtId,
+  Value<String> matchKey,
   Value<int?> fileSize,
   Value<DateTime?> modifiedAt,
 });
@@ -1665,6 +1778,8 @@ typedef $$TracksTableUpdateCompanionBuilder = TracksCompanion Function({
   Value<String?> work,
   Value<int?> durationMs,
   Value<bool> hasArtwork,
+  Value<String?> coverArtId,
+  Value<String> matchKey,
   Value<int?> fileSize,
   Value<DateTime?> modifiedAt,
 });
@@ -1803,6 +1918,16 @@ class $$TracksTableFilterComposer
 
   ColumnFilters<bool> get hasArtwork => $composableBuilder(
     column: $table.hasArtwork,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get coverArtId => $composableBuilder(
+    column: $table.coverArtId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get matchKey => $composableBuilder(
+    column: $table.matchKey,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -1961,6 +2086,16 @@ class $$TracksTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get coverArtId => $composableBuilder(
+    column: $table.coverArtId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get matchKey => $composableBuilder(
+    column: $table.matchKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get fileSize => $composableBuilder(
     column: $table.fileSize,
     builder: (column) => ColumnOrderings(column),
@@ -2045,6 +2180,14 @@ class $$TracksTableAnnotationComposer
     column: $table.hasArtwork,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get coverArtId => $composableBuilder(
+    column: $table.coverArtId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get matchKey =>
+      $composableBuilder(column: $table.matchKey, builder: (column) => column);
 
   GeneratedColumn<int> get fileSize =>
       $composableBuilder(column: $table.fileSize, builder: (column) => column);
@@ -2153,6 +2296,8 @@ class $$TracksTableTableManager
                 Value<String?> work = const Value.absent(),
                 Value<int?> durationMs = const Value.absent(),
                 Value<bool> hasArtwork = const Value.absent(),
+                Value<String?> coverArtId = const Value.absent(),
+                Value<String> matchKey = const Value.absent(),
                 Value<int?> fileSize = const Value.absent(),
                 Value<DateTime?> modifiedAt = const Value.absent(),
               }) => TracksCompanion(
@@ -2173,6 +2318,8 @@ class $$TracksTableTableManager
                 work: work,
                 durationMs: durationMs,
                 hasArtwork: hasArtwork,
+                coverArtId: coverArtId,
+                matchKey: matchKey,
                 fileSize: fileSize,
                 modifiedAt: modifiedAt,
               ),
@@ -2195,6 +2342,8 @@ class $$TracksTableTableManager
                 Value<String?> work = const Value.absent(),
                 Value<int?> durationMs = const Value.absent(),
                 Value<bool> hasArtwork = const Value.absent(),
+                Value<String?> coverArtId = const Value.absent(),
+                Value<String> matchKey = const Value.absent(),
                 Value<int?> fileSize = const Value.absent(),
                 Value<DateTime?> modifiedAt = const Value.absent(),
               }) => TracksCompanion.insert(
@@ -2215,6 +2364,8 @@ class $$TracksTableTableManager
                 work: work,
                 durationMs: durationMs,
                 hasArtwork: hasArtwork,
+                coverArtId: coverArtId,
+                matchKey: matchKey,
                 fileSize: fileSize,
                 modifiedAt: modifiedAt,
               ),

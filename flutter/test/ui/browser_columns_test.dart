@@ -7,6 +7,8 @@ import 'package:shared_preferences_platform_interface/shared_preferences_async_p
 import 'package:sonerezh/src/browser/browser_controller.dart';
 import 'package:sonerezh/src/catalog/catalog_database.dart';
 import 'package:sonerezh/src/library/library_controller.dart';
+import 'package:sonerezh/src/navidrome/navidrome_controller.dart';
+import 'package:sonerezh/src/navidrome/subsonic_client.dart';
 import 'package:sonerezh/src/player/audio_handler.dart';
 import 'package:sonerezh/src/player/player_controller.dart';
 import 'package:sonerezh/src/tags/track_tags.dart';
@@ -27,7 +29,7 @@ void main() {
       preferences: SharedPreferencesAsync(),
     );
     final player = PlayerController(
-      resolvePath: library.pathOf,
+      resolveUri: (_) => null,
       handler: SonerezhAudioHandler(),
     );
 
@@ -53,9 +55,10 @@ void main() {
     await tester.pumpWidget(
       AppScope(
         library: library,
+        navidrome: NavidromeController(catalog: db, store: _NoStore()),
         browser: browser,
         player: player,
-        artwork: ArtworkCache(),
+        artwork: ArtworkCache((_) async => null),
         child: const MaterialApp(home: Scaffold(body: BrowserColumns())),
       ),
     );
@@ -77,4 +80,15 @@ void main() {
 
     await tester.runAsync(db.close);
   });
+}
+
+class _NoStore implements NavidromeStore {
+  @override
+  Future<SubsonicCredentials?> read() async => null;
+
+  @override
+  Future<void> write(SubsonicCredentials credentials) async {}
+
+  @override
+  Future<void> clear() async {}
 }
