@@ -174,6 +174,13 @@ class SubsonicClient {
   Uri streamUri(String songId) =>
       endpoint('stream', {'id': songId, 'format': 'raw'});
 
+  /// Fichier d'origine, pour l'écoute hors ligne.
+  Uri downloadUri(String songId) => endpoint('download', {'id': songId});
+
+  /// Envoie une requête et renvoie la réponse en flux (téléchargements).
+  Future<http.StreamedResponse> send(Uri uri) =>
+      _http.send(http.Request('GET', uri));
+
   /// Pochette, à la taille demandée en pixels.
   Future<Uint8List?> coverArt(String coverArtId, {int size = 600}) async {
     try {

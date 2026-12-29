@@ -14,6 +14,9 @@ class FakeNavidrome {
   final albums = <Map<String, dynamic>>[];
   final requests = <Uri>[];
 
+  /// Le serveur refuse les téléchargements (réponse d'erreur Subsonic).
+  var downloadsRefused = false;
+
   late final http.Client httpClient = MockClient((request) async {
     final uri = request.url;
     requests.add(uri);
@@ -36,6 +39,13 @@ class FakeNavidrome {
         return _ok({
           'albumList2': {'album': _page(albums, offset, count)},
         });
+      case 'download':
+        if (downloadsRefused) return _error(50, 'Téléchargement interdit');
+        return http.Response.bytes(
+          List.filled(1000, 7),
+          200,
+          headers: {'content-type': 'audio/mpeg'},
+        );
       case 'getCoverArt':
         return http.Response.bytes(
           [1, 2, 3],

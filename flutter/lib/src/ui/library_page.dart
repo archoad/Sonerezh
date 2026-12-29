@@ -66,6 +66,7 @@ class _LibraryPageState extends State<LibraryPage> {
               app.library,
               app.browser,
               app.navidrome,
+              app.offline,
             ]),
             builder: (context, _) {
               final library = app.library;
@@ -128,13 +129,17 @@ List<Widget> _actions(BuildContext context, LibraryController library) => [
       icon: const Icon(Icons.refresh),
       onPressed: () {
         library.scan();
-        AppScope.of(context).navidrome.sync();
+        if (!AppScope.of(context).offline.enabled) {
+          AppScope.of(context).navidrome.sync();
+        }
       },
     ),
   IconButton(
     tooltip: S.navidrome,
     icon: Icon(
-      AppScope.of(context).navidrome.connected
+      AppScope.of(context).offline.enabled
+          ? Icons.cloud_off_outlined
+          : AppScope.of(context).navidrome.connected
           ? Icons.cloud_done_outlined
           : Icons.cloud_outlined,
     ),
@@ -337,7 +342,11 @@ class _EmptyLibrary extends StatelessWidget {
     return _Message(
       icon: Icons.music_off_outlined,
       title: S.emptyLibraryTitle,
-      body: Platform.isIOS ? S.emptyIos : S.emptyFolder(library.root ?? ''),
+      body: AppScope.of(context).offline.enabled
+          ? S.emptyOffline
+          : Platform.isIOS
+          ? S.emptyIos
+          : S.emptyFolder(library.root ?? ''),
       actions: [
         OutlinedButton.icon(
           onPressed: library.scan,
@@ -349,7 +358,9 @@ class _EmptyLibrary extends StatelessWidget {
             onPressed: () => _chooseFolder(library),
             child: const Text(S.chooseFolder),
           ),
-        if (!AppScope.of(context).navidrome.connected) const _NavidromeButton(),
+        if (!AppScope.of(context).navidrome.connected ||
+            AppScope.of(context).offline.enabled)
+          const _NavidromeButton(),
       ],
     );
   }

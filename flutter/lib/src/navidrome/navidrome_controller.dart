@@ -72,6 +72,10 @@ class NavidromeController extends ChangeNotifier {
   final SubsonicClientFactory _clientFactory;
   final VoidCallback? onCatalogChanged;
 
+  /// Supprime des fichiers hors ligne devenus orphelins (morceaux retirés du
+  /// serveur) ; branché sur le gestionnaire de téléchargements.
+  Future<void> Function(List<String> files)? removeOfflineFiles;
+
   SubsonicClient? _client;
   var _syncing = false;
   var _connecting = false;
@@ -159,16 +163,21 @@ class NavidromeController extends ChangeNotifier {
     notifyListeners();
     var refreshedAt = 0;
     try {
-      _lastReport = await NavidromeSync(catalog, client).sync(
-        onProgress: (report) {
-          _synced = report.songs;
-          notifyListeners();
-          if (report.songs - refreshedAt >= 2000) {
-            refreshedAt = report.songs;
-            onCatalogChanged?.call();
-          }
-        },
-      );
+      _lastReport =
+          await NavidromeSync(
+            catalog,
+            client,
+            removeOfflineFiles: removeOfflineFiles,
+          ).sync(
+            onProgress: (report) {
+              _synced = report.songs;
+              notifyListeners();
+              if (report.songs - refreshedAt >= 2000) {
+                refreshedAt = report.songs;
+                onCatalogChanged?.call();
+              }
+            },
+          );
       _lastSync = DateTime.now();
     } on SubsonicException catch (e) {
       _error = _describe(e);

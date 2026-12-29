@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +11,7 @@ import 'package:sonerezh/src/catalog/catalog_database.dart';
 import 'package:sonerezh/src/library/library_controller.dart';
 import 'package:sonerezh/src/navidrome/navidrome_controller.dart';
 import 'package:sonerezh/src/navidrome/subsonic_client.dart';
+import 'package:sonerezh/src/offline/offline_controller.dart';
 import 'package:sonerezh/src/player/audio_handler.dart';
 import 'package:sonerezh/src/player/player_controller.dart';
 import 'package:sonerezh/src/tags/track_tags.dart';
@@ -28,6 +31,7 @@ void main() {
       catalog: db,
       preferences: SharedPreferencesAsync(),
     );
+    final navidrome = NavidromeController(catalog: db, store: _NoStore());
     final player = PlayerController(
       resolveUri: (_) => null,
       handler: SonerezhAudioHandler(),
@@ -55,7 +59,13 @@ void main() {
     await tester.pumpWidget(
       AppScope(
         library: library,
-        navidrome: NavidromeController(catalog: db, store: _NoStore()),
+        navidrome: navidrome,
+        offline: OfflineController(
+          catalog: db,
+          navidrome: navidrome,
+          directory: Directory.systemTemp,
+          preferences: SharedPreferencesAsync(),
+        ),
         browser: browser,
         player: player,
         artwork: ArtworkCache((_) async => null),

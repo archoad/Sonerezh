@@ -53,6 +53,10 @@ class Tracks extends Table {
   /// Navidrome présent aussi en local est masqué au profit du fichier local.
   TextColumn get matchKey => text().withDefault(const Constant(''))();
 
+  /// Fichier téléchargé pour l'écoute hors ligne (morceaux Navidrome), nom
+  /// relatif au dossier hors ligne.
+  TextColumn get offlineFile => text().nullable()();
+
   /// Taille et date de modification du fichier local, pour les analyses
   /// incrémentales.
   IntColumn get fileSize => integer().nullable()();
@@ -213,6 +217,10 @@ typedef TrackUpsert = ({
 class CatalogDatabase extends _$CatalogDatabase {
   CatalogDatabase(super.executor);
 
+  /// Mode hors ligne : seuls les morceaux locaux et téléchargés sont
+  /// visibles.
+  bool streamingHidden = false;
+
   /// Base de l'application, dans le dossier de support de la plateforme : pas
   /// dans Documents, que l'app Fichiers d'iOS montre à l'utilisateur.
   factory CatalogDatabase.open() => CatalogDatabase(
@@ -225,7 +233,7 @@ class CatalogDatabase extends _$CatalogDatabase {
   );
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -245,6 +253,8 @@ class CatalogDatabase extends _$CatalogDatabase {
           "UPDATE tracks SET modified_at = NULL WHERE source = 'local'",
         );
       }
+      // v4 : téléchargements pour l'écoute hors ligne.
+      if (from < 4) await m.addColumn(tracks, tracks.offlineFile);
     },
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
   );
@@ -361,6 +371,36 @@ class CatalogDatabase extends _$CatalogDatabase {
             .get();
     return Map.fromEntries(rows);
   }
+
+  /// Enregistre (ou efface, avec `null`) le fichier hors ligne d'un morceau.
+  Future<void> setOfflineFile(int trackId, String? file) =>
+      (update(tracks)..where((t) => t.id.equals(trackId))).write(
+        TracksCompanion(offlineFile: Value(file)),
+      );
+
+  /// Fichiers hors ligne des morceaux [ids] (ou de tous les morceaux).
+  Future<List<String>> offlineFiles([Iterable<int>? ids]) async {
+    final wanted = ids?.toSet();
+    final rows =
+        await (selectOnly(tracks)
+              ..addColumns([tracks.id, tracks.offlineFile])
+              ..where(tracks.offlineFile.isNotNull()))
+            .map(
+              (r) =>
+                  (id: r.read(tracks.id)!, file: r.read(tracks.offlineFile)!),
+            )
+            .get();
+    return [
+      for (final r in rows)
+        if (wanted == null || wanted.contains(r.id)) r.file,
+    ];
+  }
+
+  /// Oublie tous les fichiers hors ligne.
+  Future<void> clearOfflineFiles() =>
+      (update(tracks)..where((t) => t.offlineFile.isNotNull())).write(
+        const TracksCompanion(offlineFile: Value(null)),
+      );
 
   /// Retire tous les morceaux d'une source.
   Future<void> deleteSource(TrackSource source) =>
@@ -527,13 +567,16 @@ class CatalogDatabase extends _$CatalogDatabase {
   }
 
   /// Clause WHERE portant sur l'alias `t` de la table des morceaux.
-  static ({String sql, List<Variable> variables}) _where(BrowseFilter f) {
+  ({String sql, List<Variable> variables}) _where(BrowseFilter f) {
     final clauses = <String>[
       // Un morceau Navidrome présent aussi en local n'apparaît qu'une fois,
       // sous sa forme locale.
       "NOT (t.source = 'navidrome' AND EXISTS (SELECT 1 FROM tracks l "
           "WHERE l.source = 'local' AND l.match_key = t.match_key))",
     ];
+    if (streamingHidden) {
+      clauses.add("(t.source = 'local' OR t.offline_file IS NOT NULL)");
+    }
     final variables = <Variable>[];
     if (f.genre != null) {
       clauses.add(

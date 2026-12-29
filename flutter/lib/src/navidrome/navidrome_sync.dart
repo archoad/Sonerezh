@@ -13,11 +13,19 @@ class SyncReport {
 /// informations viennent des tags lus par Navidrome (OpenSubsonic), jamais
 /// des noms de fichiers.
 class NavidromeSync {
-  NavidromeSync(this.catalog, this.client, {this.pageSize = 500});
+  NavidromeSync(
+    this.catalog,
+    this.client, {
+    this.pageSize = 500,
+    this.removeOfflineFiles,
+  });
 
   final CatalogDatabase catalog;
   final SubsonicClient client;
   final int pageSize;
+
+  /// Supprime les fichiers hors ligne des morceaux retirés du serveur.
+  final Future<void> Function(List<String> files)? removeOfflineFiles;
 
   Future<SyncReport> sync({
     void Function(SyncReport report)? onProgress,
@@ -71,6 +79,8 @@ class NavidromeSync {
       for (final entry in known.entries)
         if (!seen.contains(entry.key)) entry.value,
     ];
+    final orphans = await catalog.offlineFiles(gone);
+    if (orphans.isNotEmpty) await removeOfflineFiles?.call(orphans);
     await catalog.deleteTracks(gone);
     report.removed = gone.length;
     return report;

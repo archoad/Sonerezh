@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Seule partie existante : l'application Flutter dans `flutter/`. Étapes 1
 (socle : tags, catalogue, analyse locale), 2 (lecture locale, interface
 ordinateur) et 3 (interface téléphone, lecture en arrière-plan sur iPhone et
-Android) faites ; étape 4 (Navidrome) en cours. Pas encore de mode hors ligne,
+Android), 4 (Navidrome) et 5 (hors ligne) faites. Pas encore
 d'Android Auto, de CarPlay ni de lecture sous Windows (`just_audio` et `audio_service` n'y ont
 pas d'implémentation : le gestionnaire audio y tourne sans `AudioService.init`).
 
@@ -79,6 +79,14 @@ Android Auto et CarPlay ne lisent que ce catalogue.
   comme absentes, `track`/`discNumber` à 0 = absents), `NavidromeController`
   (serveur et clé dans `flutter_secure_storage`, trousseau classique sous
   macOS).
+- `offline/offline_controller.dart` : téléchargements Navidrome (un à la fois,
+  fichier `.part` renommé à la fin, extension d'après le `content-type`,
+  pochette dans `offline/art/`), dans `Application Support/offline`, exclu de
+  la sauvegarde iCloud par le canal `io.archoad.sonerezh/storage`
+  (`AppDelegate.swift`). Colonne `offlineFile` (base v4). Mode hors ligne
+  (`offline.enabled` dans les préférences) : `catalog.streamingHidden` ne
+  laisse visibles que le local et le téléchargé, et rien n'appelle le
+  serveur.
 - `library/track_locator.dart` : adresse du son (fichier ou flux Navidrome)
   et chargement des pochettes par référence `local:<chemin relatif>` ou
   `navidrome:<coverArt>` (`artworkRefOf`). `MediaItem.id` vaut

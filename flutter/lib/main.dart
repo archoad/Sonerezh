@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -13,6 +14,7 @@ import 'src/library/library_controller.dart';
 import 'src/library/library_location.dart';
 import 'src/library/track_locator.dart';
 import 'src/navidrome/navidrome_controller.dart';
+import 'src/offline/offline_controller.dart';
 import 'src/player/audio_handler.dart';
 import 'src/player/player_controller.dart';
 import 'src/ui/app_scope.dart';
@@ -36,9 +38,25 @@ Future<void> main() async {
     store: const SecureNavidromeStore(),
     onCatalogChanged: browser.refresh,
   );
+  final offline = OfflineController(
+    catalog: catalog,
+    navidrome: navidrome,
+    directory: Directory(
+      p.join((await getApplicationSupportDirectory()).path, 'offline'),
+    ),
+    preferences: SharedPreferencesAsync(),
+    excludeFromBackup: Platform.isIOS ? _excludeFromBackup : null,
+    onCatalogChanged: browser.refresh,
+  );
+  navidrome.removeOfflineFiles = offline.deleteFiles;
   await library.load();
   await navidrome.load();
-  final locator = TrackLocator(library: library, navidrome: navidrome);
+  await offline.load();
+  final locator = TrackLocator(
+    library: library,
+    navidrome: navidrome,
+    offline: offline,
+  );
 
   // audio_service n'existe pas sous Windows : le gestionnaire y fonctionne
   // seul, sans intégration au système.
@@ -68,6 +86,7 @@ Future<void> main() async {
     AppScope(
       library: library,
       navidrome: navidrome,
+      offline: offline,
       browser: browser,
       player: player,
       artwork: artwork,
@@ -79,7 +98,18 @@ Future<void> main() async {
   // le met à jour ensuite.
   await browser.refresh();
   unawaited(library.scan());
-  unawaited(navidrome.sync());
+  // En mode hors ligne, aucun appel au serveur.
+  if (!offline.enabled) unawaited(navidrome.sync());
+}
+
+const _storage = MethodChannel('io.archoad.sonerezh/storage');
+
+Future<void> _excludeFromBackup(String path) async {
+  try {
+    await _storage.invokeMethod<void>('excludeFromBackup', path);
+  } on PlatformException {
+    // Sans exclusion, les téléchargements partent dans la sauvegarde iCloud.
+  }
 }
 
 class SonerezhApp extends StatelessWidget {

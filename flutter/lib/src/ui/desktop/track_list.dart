@@ -6,6 +6,7 @@ import '../strings.dart';
 import '../theme.dart';
 import '../track_groups.dart';
 import '../widgets/artwork_image.dart';
+import '../widgets/offline_button.dart';
 
 /// Morceaux de la sélection, groupés par album. Un clic sélectionne, un
 /// double-clic lance la lecture de la liste à partir du morceau.
@@ -169,6 +170,10 @@ class _AlbumHeader extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+          OfflineButton(
+            tracks: tracks.sublist(first, first + count),
+            compact: true,
           ),
         ],
       ),

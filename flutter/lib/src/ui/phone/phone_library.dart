@@ -6,6 +6,7 @@ import '../strings.dart';
 import '../theme.dart';
 import '../track_groups.dart';
 import '../widgets/artwork_image.dart';
+import '../widgets/offline_button.dart';
 import 'now_playing.dart';
 
 /// Disposition téléphone : navigation par listes successives, comme
@@ -363,12 +364,26 @@ class _TracksPage extends StatelessWidget {
                       color: Theme.of(context).colorScheme.primary,
                     )
                   : null,
-              trailing: Text(
-                S.trackDuration(item.row.durationMs),
-                style: TextStyle(
-                  color: Theme.of(context).secondaryText,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (item.row.offlineFile != null)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: Icon(
+                        Icons.download_done,
+                        size: 16,
+                        color: Theme.of(context).secondaryText,
+                      ),
+                    ),
+                  Text(
+                    S.trackDuration(item.row.durationMs),
+                    style: TextStyle(
+                      color: Theme.of(context).secondaryText,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
               ),
               onTap: () => app.player.playQueue(tracks, entry.index),
             );
@@ -433,6 +448,8 @@ class _AlbumHero extends StatelessWidget {
             icon: const Icon(Icons.play_arrow),
             label: const Text(S.play),
           ),
+          const SizedBox(height: 8),
+          OfflineButton(tracks: tracks),
         ],
       ),
     );

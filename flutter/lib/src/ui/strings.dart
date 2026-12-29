@@ -40,6 +40,38 @@ abstract final class S {
   static String navidromeSynced(int songs, int albums) =>
       '$songs morceaux, $albums albums';
   static const cancel = 'Annuler';
+  static const offline = 'Hors ligne';
+  static const emptyOffline =
+      'Le mode hors ligne n’affiche que la musique de l’appareil et les albums '
+      'téléchargés. Télécharge des albums depuis leur page, ou repasse en '
+      'ligne.';
+  static const offlineMode = 'Mode hors ligne';
+  static const offlineModeDetail =
+      'N’affiche que la musique de l’appareil et les albums téléchargés, sans '
+      'aucun appel au serveur.';
+  static String download(int bytes) =>
+      bytes > 0 ? 'Télécharger (${fileSize(bytes)})' : 'Télécharger';
+  static const downloaded = 'Téléchargé';
+  static const removeDownload = 'Retirer de l’appareil';
+  static String downloadingTracks(int done, int total) =>
+      'Téléchargement… $done/$total';
+  static const removeAllDownloads = 'Supprimer les téléchargements';
+  static const removeAllDownloadsBody =
+      'Les morceaux téléchargés sont effacés de l’appareil ; ils restent '
+      'disponibles en ligne sur Navidrome.';
+  static const delete = 'Supprimer';
+  static String offlineUsage(int files, int bytes) => files == 0
+      ? 'Aucun morceau téléchargé'
+      : '$files morceaux téléchargés, ${fileSize(bytes)}';
+
+  /// « 312 Mo », « 1,4 Go ».
+  static String fileSize(int bytes) {
+    const mb = 1000 * 1000;
+    if (bytes < 1000 * mb) return '${(bytes / mb).round()} Mo';
+    final gb = (bytes / (1000 * mb)).toStringAsFixed(1).replaceAll('.', ',');
+    return '$gb Go';
+  }
+
   static const show = 'Afficher';
   static const hide = 'Masquer';
   static const welcomeTitle = 'Bienvenue dans Sonerezh';

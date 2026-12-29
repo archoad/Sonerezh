@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../navidrome/navidrome_controller.dart';
+import '../offline/offline_controller.dart';
 import 'app_scope.dart';
 import 'strings.dart';
 import 'theme.dart';
@@ -58,17 +59,22 @@ class _NavidromePageState extends State<NavidromePage> {
         ],
       ),
     );
-    if (confirmed == true) await navidrome.disconnect();
+    if (confirmed == true) {
+      if (!mounted) return;
+      await AppScope.of(context).offline.removeAll();
+      await navidrome.disconnect();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final navidrome = AppScope.of(context).navidrome;
+    final offline = AppScope.of(context).offline;
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(title: const Text(S.navidrome)),
       body: ListenableBuilder(
-        listenable: navidrome,
+        listenable: Listenable.merge([navidrome, offline]),
         builder: (context, _) {
           final error = navidrome.error;
           return SafeArea(
@@ -82,7 +88,9 @@ class _NavidromePageState extends State<NavidromePage> {
                       _Status(navidrome: navidrome),
                       const SizedBox(height: 20),
                       FilledButton.icon(
-                        onPressed: navidrome.syncing ? null : navidrome.sync,
+                        onPressed: navidrome.syncing || offline.enabled
+                            ? null
+                            : navidrome.sync,
                         icon: const Icon(Icons.sync),
                         label: const Text(S.navidromeSync),
                       ),
@@ -93,6 +101,8 @@ class _NavidromePageState extends State<NavidromePage> {
                             : () => _disconnect(navidrome),
                         child: const Text(S.navidromeDisconnect),
                       ),
+                      const SizedBox(height: 28),
+                      _OfflineSection(offline: offline),
                     ] else ...[
                       Text(
                         S.navidromeIntro,
@@ -208,6 +218,100 @@ class _Status extends StatelessWidget {
             dimension: 18,
             child: CircularProgressIndicator(strokeWidth: 2),
           ),
+      ],
+    );
+  }
+}
+
+class _OfflineSection extends StatefulWidget {
+  const _OfflineSection({required this.offline});
+
+  final OfflineController offline;
+
+  @override
+  State<_OfflineSection> createState() => _OfflineSectionState();
+}
+
+class _OfflineSectionState extends State<_OfflineSection> {
+  late Future<({int files, int bytes})> _usage = widget.offline.usage();
+  var _pending = 0;
+
+  @override
+  void didUpdateWidget(_OfflineSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Recalcule la place occupée quand un téléchargement se termine.
+    if (widget.offline.pendingCount != _pending) {
+      _pending = widget.offline.pendingCount;
+      _usage = widget.offline.usage();
+    }
+  }
+
+  Future<void> _removeAll() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text(S.removeAllDownloads),
+        content: const Text(S.removeAllDownloadsBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text(S.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text(S.delete),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await widget.offline.removeAll();
+    setState(() => _usage = widget.offline.usage());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final offline = widget.offline;
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(S.offline, style: theme.textTheme.titleMedium),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text(S.offlineMode),
+          subtitle: const Text(S.offlineModeDetail),
+          value: offline.enabled,
+          onChanged: offline.setEnabled,
+        ),
+        FutureBuilder(
+          future: _usage,
+          builder: (context, snapshot) {
+            final usage = snapshot.data;
+            return Text(
+              usage == null ? '' : S.offlineUsage(usage.files, usage.bytes),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.secondaryText,
+              ),
+            );
+          },
+        ),
+        if (offline.error != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            offline.error!,
+            style: TextStyle(color: theme.colorScheme.error),
+          ),
+        ],
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: offline.downloading ? null : _removeAll,
+            icon: const Icon(Icons.delete_outline),
+            label: const Text(S.removeAllDownloads),
+          ),
+        ),
       ],
     );
   }
