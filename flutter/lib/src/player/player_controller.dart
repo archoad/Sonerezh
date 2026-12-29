@@ -161,3 +161,14 @@ Future<Uri?> writeArtworkFile(
   await file.writeAsBytes(bytes, flush: true);
   return file.uri;
 }
+
+/// Autorité de `ArtworkProvider.kt`, qui sert `cache/artwork/` sous Android.
+const androidArtworkAuthority = 'io.archoad.sonerezh.artwork';
+
+/// Adresse `content://` d'un fichier de pochette écrit par
+/// [writeArtworkFile], lisible par Android Auto et le système.
+Uri androidArtworkUri(Uri file) => Uri(
+  scheme: 'content',
+  host: androidArtworkAuthority,
+  pathSegments: [file.pathSegments.last],
+);

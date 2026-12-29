@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'src/browser/browser_controller.dart';
+import 'src/car/media_library.dart';
 import 'src/catalog/catalog_database.dart';
 import 'src/library/library_controller.dart';
 import 'src/library/library_location.dart';
@@ -68,6 +69,7 @@ Future<void> main() async {
             androidNotificationChannelId: 'io.archoad.sonerezh.playback',
             androidNotificationChannelName: 'Lecture',
             androidNotificationIcon: 'drawable/ic_stat_sonerezh',
+            androidBrowsableRootExtras: MediaLibrary.rootExtras,
           ),
         );
 
@@ -76,10 +78,22 @@ Future<void> main() async {
     (await getTemporaryDirectory()).path,
     'artwork',
   );
+  // Sous Android, le système et Android Auto lisent les pochettes par
+  // ArtworkProvider : ils n'ont pas accès aux fichiers de l'appli.
+  Future<Uri?> artworkUri(String ref) async {
+    final file = await writeArtworkFile(artworkDirectory, ref, artwork.load);
+    return file != null && Platform.isAndroid ? androidArtworkUri(file) : file;
+  }
+
   final player = PlayerController(
     resolveUri: locator.audioUri,
     handler: handler,
-    artworkFile: (ref) => writeArtworkFile(artworkDirectory, ref, artwork.load),
+    artworkFile: artworkUri,
+  );
+  handler.library = MediaLibrary(
+    catalog: catalog,
+    play: player.playQueue,
+    artworkUri: Platform.isAndroid ? artworkUri : null,
   );
 
   runApp(

@@ -7,8 +7,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Seule partie existante : l'application Flutter dans `flutter/`. Étapes 1
 (socle : tags, catalogue, analyse locale), 2 (lecture locale, interface
 ordinateur) et 3 (interface téléphone, lecture en arrière-plan sur iPhone et
-Android), 4 (Navidrome) et 5 (hors ligne) faites. Pas encore
-d'Android Auto, de CarPlay ni de lecture sous Windows (`just_audio` et `audio_service` n'y ont
+Android), 4 (Navidrome) et 5 (hors ligne) faites ; étape 6 (Android Auto)
+codée, validée sur l'émulateur Android Automotive, essai en voiture à faire.
+Pas encore de CarPlay ni de lecture sous Windows (`just_audio` et `audio_service` n'y ont
 pas d'implémentation : le gestionnaire audio y tourne sans `AudioService.init`).
 
 Objectif, contraintes et décisions du projet : page
@@ -68,8 +69,9 @@ Android Auto et CarPlay ne lisent que ce catalogue.
   `mp3_duration.dart`) dans un isolat, écriture par paquets de 200 ;
   `sourceId` = chemin relatif à la racine avec des « / ». `LibraryLocation`
   par plateforme : ordinateur = dossier choisi ; iOS = Documents de l'appli
-  (imposé, rempli via Finder/Fichiers) ; Android = `/storage/emulated/0/Music`
-  après autorisation (`permission_handler`).
+  (imposé, rempli via Finder/Fichiers) ; Android = dossier `Music` du stockage
+  partagé de l'utilisateur courant (`/storage/emulated/<n>/Music`, déduit de
+  `getExternalStorageDirectory`) après autorisation (`permission_handler`).
 - `navidrome/` : `SubsonicClient` (authentification **par clé d'API seule**,
   extension OpenSubsonic `apiKeyAuthentication` : jamais de `u`, de mot de
   passe ni de jeton `t`/`s` ; HTTPS obligatoire ; la clé ne doit apparaître
@@ -91,6 +93,21 @@ Android Auto et CarPlay ne lisent que ce catalogue.
   et chargement des pochettes par référence `local:<chemin relatif>` ou
   `navidrome:<coverArt>` (`artworkRefOf`). `MediaItem.id` vaut
   `<source>:<sourceId>`, jamais une URL (elle contient la clé).
+- `car/media_library.dart` : arborescence d'Android Auto servie par le
+  `MediaBrowserService` d'`audio_service` (`getChildren`, `playFromMediaId`,
+  `search`, `playFromSearch` de `SonerezhAudioHandler`). Racine : onglets
+  Genres, Compositeurs, Artistes, qui entrent dans la chaîne du navigateur ;
+  identifiants de nœud = URI relatives (`albums?g=…&c=…&a=n:…`). Toucher un
+  morceau joue sa sélection à partir de lui. Pochettes servies au système
+  par `ArtworkProvider.kt` (`content://io.archoad.sonerezh.artwork/<clé>.img`,
+  lecture seule de `cache/artwork/`) : ni Android Auto ni l'écran « En cours
+  de lecture » ne lisent les fichiers privés. Manifeste :
+  `com.google.android.gms.car.application` → `res/xml/automotive_app_desc.xml`.
+  Test sans voiture : émulateur Android Automotive (Android Auto téléphone
+  n'existe pas en x86_64), utilisateur conducteur 10, lecteur ouvert par
+  `am start --user 10 -a android.car.intent.action.MEDIA_TEMPLATE --es
+  android.car.intent.extra.MEDIA_COMPONENT
+  io.archoad.sonerezh/com.ryanheise.audioservice.AudioService`.
 - `util/natural_sort.dart` : `compareNatural`, tri sans casse ni accents, avec
   les nombres comparés par leur valeur. Tous les tris d'affichage passent par
   lui, côté Dart et pas en SQL.

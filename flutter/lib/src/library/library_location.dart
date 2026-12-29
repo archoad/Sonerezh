@@ -77,12 +77,22 @@ class IosLibraryLocation extends LibraryLocation {
 class AndroidLibraryLocation extends LibraryLocation {
   const AndroidLibraryLocation();
 
-  static const musicDirectory = '/storage/emulated/0/Music';
-
-  /// Dossier Musique du stockage partagé, imposé : file_selector n'y donne
-  /// qu'une URI content://, inutilisable par dart:io.
+  /// Dossier Musique du stockage partagé de l'utilisateur Android courant,
+  /// imposé : file_selector n'y donne qu'une URI content://, inutilisable
+  /// par dart:io. L'utilisateur n'est pas toujours le 0 : profil secondaire
+  /// d'un téléphone, conducteur (10) d'Android Automotive.
   @override
-  Future<String?> fixedRoot() async => musicDirectory;
+  Future<String?> fixedRoot() async =>
+      musicDirectoryOf((await getExternalStorageDirectory())?.path);
+
+  /// Déduit `<stockage partagé>/Music` du dossier propre à l'appli
+  /// (`/storage/emulated/<utilisateur>/Android/data/<appli>/files`).
+  static String musicDirectoryOf(String? appExternalDirectory) {
+    const fallback = '/storage/emulated/0';
+    final path = appExternalDirectory;
+    final i = path?.indexOf('/Android/') ?? -1;
+    return p.join(i > 0 ? path!.substring(0, i) : fallback, 'Music');
+  }
 
   // Une autorisation absente du manifeste pour la version d'Android
   // (storage depuis Android 13, audio avant) revient « refusée » : seule

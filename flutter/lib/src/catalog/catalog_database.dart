@@ -541,6 +541,42 @@ class CatalogDatabase extends _$CatalogDatabase {
     });
   }
 
+  /// Morceaux dont le titre, l'album, l'interprète ou un compositeur
+  /// contient [query] (sans casse pour les lettres ASCII), dans l'ordre des
+  /// albums, au plus [limit].
+  Future<List<TrackItem>> search(String query, {int limit = 50}) async {
+    final where = _where(const BrowseFilter());
+    final pattern =
+        '%${query.replaceAllMapped(RegExp(r'[\\%_]'), (m) => '\\${m[0]}')}%';
+    final like = Variable.withString(pattern);
+    final items =
+        await customSelect(
+          "SELECT t.*, (SELECT group_concat(c.composer, ' / ') "
+          'FROM track_composers c WHERE c.track_id = t.id) AS composer_names '
+          'FROM tracks t ${where.sql} AND ('
+          r"t.title LIKE ? ESCAPE '\' OR t.album LIKE ? ESCAPE '\' "
+          r"OR t.browse_artist LIKE ? ESCAPE '\' OR EXISTS (SELECT 1 FROM "
+          'track_composers c WHERE c.track_id = t.id AND c.composer LIKE ? '
+          r"ESCAPE '\')) "
+          'LIMIT ${limit * 4}',
+          variables: [...where.variables, like, like, like, like],
+          readsFrom: {tracks, trackComposers},
+        ).map((r) {
+          return TrackItem(
+            tracks.map(r.data),
+            r.readNullable<String>('composer_names') ?? unknownTagValue,
+          );
+        }).get();
+    items.sort((a, b) {
+      final album = compareNatural(
+        a.row.albumSort ?? a.row.album ?? '',
+        b.row.albumSort ?? b.row.album ?? '',
+      );
+      return album != 0 ? album : compareTracks(a.row, b.row);
+    });
+    return items.take(limit).toList();
+  }
+
   /// Ordre dans un album : disque, numéro de piste, puis titre (ordre naturel)
   /// quand les numéros manquent.
   static int compareTracks(TrackRow a, TrackRow b) {

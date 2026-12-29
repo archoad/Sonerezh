@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:audio_service/audio_service.dart';
 import 'package:just_audio/just_audio.dart';
 
+import '../car/media_library.dart';
+
 /// Pont entre just_audio et le système : écran verrouillé, Centre de
 /// contrôle, notification Android, boutons des écouteurs, et plus tard
 /// Android Auto et CarPlay.
@@ -18,6 +20,9 @@ class SonerezhAudioHandler extends BaseAudioHandler with SeekHandler {
 
   final AudioPlayer player;
   late final List<StreamSubscription<Object?>> _subscriptions;
+
+  /// Arborescence d'Android Auto, branchée une fois le lecteur prêt.
+  MediaLibrary? library;
 
   /// Remplace la file et se place sur [initialIndex].
   Future<void> loadQueue(
@@ -70,6 +75,33 @@ class SonerezhAudioHandler extends BaseAudioHandler with SeekHandler {
   @override
   Future<void> skipToQueueItem(int index) =>
       player.seek(Duration.zero, index: index);
+
+  @override
+  Future<List<MediaItem>> getChildren(
+    String parentMediaId, [
+    Map<String, dynamic>? options,
+  ]) async => await library?.children(parentMediaId) ?? const [];
+
+  @override
+  Future<MediaItem?> getMediaItem(String mediaId) async => null;
+
+  @override
+  Future<List<MediaItem>> search(
+    String query, [
+    Map<String, dynamic>? extras,
+  ]) async => await library?.search(query) ?? const [];
+
+  @override
+  Future<void> playFromMediaId(
+    String mediaId, [
+    Map<String, dynamic>? extras,
+  ]) async => library?.playFromId(mediaId);
+
+  @override
+  Future<void> playFromSearch(
+    String query, [
+    Map<String, dynamic>? extras,
+  ]) async => library?.playFromSearch(query);
 
   void _publishCurrent(int? index) {
     final items = queue.value;
