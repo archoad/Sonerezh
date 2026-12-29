@@ -37,7 +37,7 @@ class _LibraryPageState extends State<LibraryPage> {
     // était en arrière-plan (Finder, app Fichiers).
     if (_lifecycle == null && (Platform.isIOS || Platform.isAndroid)) {
       final library = AppScope.of(context).library;
-      _lifecycle = AppLifecycleListener(onResume: library.scan);
+      _lifecycle = AppLifecycleListener(onResume: library.resume);
     }
   }
 

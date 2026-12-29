@@ -28,6 +28,9 @@ abstract class LibraryLocation {
   /// Demande l'accès en lecture si la plateforme l'exige.
   Future<AccessStatus> ensureAccess() async => AccessStatus.granted;
 
+  /// Vrai si l'accès est déjà accordé ; ne demande rien à l'utilisateur.
+  Future<bool> hasAccess() async => true;
+
   /// Ouvre les réglages de l'application (accès refusé définitivement).
   Future<void> openSettings() async {}
 }
@@ -76,13 +79,28 @@ class AndroidLibraryLocation extends LibraryLocation {
 
   static const musicDirectory = '/storage/emulated/0/Music';
 
+  /// Dossier Musique du stockage partagé, imposé : file_selector n'y donne
+  /// qu'une URI content://, inutilisable par dart:io.
   @override
-  String? suggestedRoot() => musicDirectory;
+  Future<String?> fixedRoot() async => musicDirectory;
+
+  // Une autorisation absente du manifeste pour la version d'Android
+  // (storage depuis Android 13, audio avant) revient « refusée » : seule
+  // l'autre compte.
+  static const _permissions = [Permission.audio, Permission.storage];
+
+  @override
+  Future<bool> hasAccess() async {
+    for (final permission in _permissions) {
+      if (await permission.isGranted || await permission.isLimited) return true;
+    }
+    return false;
+  }
 
   @override
   Future<AccessStatus> ensureAccess() async {
     // READ_MEDIA_AUDIO depuis Android 13, READ_EXTERNAL_STORAGE avant.
-    final statuses = await [Permission.audio, Permission.storage].request();
+    final statuses = await _permissions.request();
     if (statuses.values.any((s) => s.isGranted || s.isLimited)) {
       return AccessStatus.granted;
     }

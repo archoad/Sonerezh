@@ -48,10 +48,16 @@ class LibraryController extends ChangeNotifier {
   /// sandbox perdu) : il faut le choisir à nouveau.
   bool get rootUnreadable => _rootUnreadable;
 
+  var _requestingAccess = false;
+
   Future<void> load() async {
     final fixed = await location.fixedRoot();
     if (fixed != null) {
-      await Directory(fixed).create(recursive: true);
+      try {
+        await Directory(fixed).create(recursive: true);
+      } on FileSystemException {
+        // Pas encore autorisé (Android) : scan() le signalera.
+      }
       _root = fixed;
     } else {
       _root = await _preferences.getString(_rootKey);
@@ -77,10 +83,24 @@ class LibraryController extends ChangeNotifier {
     await scan();
   }
 
+  /// Au retour dans l'application : réanalyse si l'accès est accordé (il a
+  /// pu l'être dans les réglages entre-temps), sans jamais le redemander.
+  /// La boîte de dialogue d'autorisation met elle-même l'application en
+  /// pause : redemander ici la ferait réapparaître en boucle.
+  Future<void> resume() async {
+    if (_root == null || _scanning || _requestingAccess) return;
+    if (await location.hasAccess()) await scan();
+  }
+
   Future<void> scan() async {
     final root = _root;
-    if (root == null || _scanning) return;
-    _access = await location.ensureAccess();
+    if (root == null || _scanning || _requestingAccess) return;
+    _requestingAccess = true;
+    try {
+      _access = await location.ensureAccess();
+    } finally {
+      _requestingAccess = false;
+    }
     if (_access != AccessStatus.granted) {
       notifyListeners();
       return;

@@ -107,6 +107,29 @@ void main() {
     expect(library.lastReport!.added, 1);
   });
 
+  test('retour dans l\'application : ne redemande jamais l\'accès', () async {
+    writeMp3('a.mp3');
+    final location = _FixedLocation(root.path, status: AccessStatus.denied);
+    final library = LibraryController(
+      catalog: db,
+      preferences: SharedPreferencesAsync(),
+      location: location,
+    );
+    await library.load();
+    await library.scan();
+    expect(location.requests, 1);
+
+    await library.resume();
+    expect(location.requests, 1);
+    expect(library.lastReport, isNull);
+
+    // Accordé dans les réglages : le retour suffit à analyser.
+    location.status = AccessStatus.granted;
+    await library.resume();
+    expect(library.access, AccessStatus.granted);
+    expect(library.lastReport!.added, 1);
+  });
+
   test('dossier mémorisé devenu illisible', () async {
     await SharedPreferencesAsync().setString(
       'library.root',
@@ -135,8 +158,16 @@ class _FixedLocation extends LibraryLocation {
   @override
   Future<String?> fixedRoot() async => root;
 
+  var requests = 0;
+
   @override
-  Future<AccessStatus> ensureAccess() async => status;
+  Future<AccessStatus> ensureAccess() async {
+    requests++;
+    return status;
+  }
+
+  @override
+  Future<bool> hasAccess() async => status == AccessStatus.granted;
 
   @override
   Future<void> openSettings() async => settingsOpened++;
