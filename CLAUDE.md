@@ -7,9 +7,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Seule partie existante : l'application Flutter dans `flutter/`. Étapes 1
 (socle : tags, catalogue, analyse locale), 2 (lecture locale, interface
 ordinateur) et 3 (interface téléphone, lecture en arrière-plan sur iPhone et
-Android), 4 (Navidrome) et 5 (hors ligne) faites ; étape 6 (Android Auto)
-codée, validée sur l'émulateur Android Automotive, essai en voiture à faire.
-Pas encore de CarPlay ni de lecture sous Windows (`just_audio` et `audio_service` n'y ont
+Android), 4 (Navidrome) et 5 (hors ligne) faites ; étapes 6 (Android Auto,
+validée sur l'émulateur Android Automotive) et 7 (CarPlay, validée sur le
+simulateur iOS) codées, essais en voiture à faire. Pas encore de lecture
+sous Windows (`just_audio` et `audio_service` n'y ont
 pas d'implémentation : le gestionnaire audio y tourne sans `AudioService.init`).
 
 Objectif, contraintes et décisions du projet : page
@@ -108,6 +109,19 @@ Android Auto et CarPlay ne lisent que ce catalogue.
   `am start --user 10 -a android.car.intent.action.MEDIA_TEMPLATE --es
   android.car.intent.extra.MEDIA_COMPONENT
   io.archoad.sonerezh/com.ryanheise.audioservice.AudioService`.
+- CarPlay (`ios/Runner/CarPlay.swift` + `car/carplay_bridge.dart`) : scène
+  `CPTemplateApplicationScene` déclarée dans `Info.plist`, onglets
+  `CPTabBarTemplate` → `CPListTemplate`, contenu demandé à la même
+  `MediaLibrary` par le canal `io.archoad.sonerezh/carplay` (Swift attend
+  `ready` de Dart). Toucher un morceau ouvre `CPNowPlayingTemplate` **puis**
+  lance la lecture (l'ordre inverse plantait, SIGSEGV). Moteur Flutter
+  **partagé** créé dans `AppDelegate.swift` (`sharedEngine`), écran du
+  téléphone branché dessus par `SceneDelegate.swift` (pas de storyboard de
+  scène) : CarPlay peut démarrer l'appli sans son interface. Droit
+  `com.apple.developer.carplay-audio` (`Runner.entitlements`) appliqué
+  seulement au simulateur (`CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]`)
+  tant qu'Apple ne l'a pas accordé au compte ; test : Simulator → I/O →
+  External Displays → CarPlay.
 - `util/natural_sort.dart` : `compareNatural`, tri sans casse ni accents, avec
   les nombres comparés par leur valeur. Tous les tris d'affichage passent par
   lui, côté Dart et pas en SQL.

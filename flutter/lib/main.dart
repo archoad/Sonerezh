@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'src/browser/browser_controller.dart';
+import 'src/car/carplay_bridge.dart';
 import 'src/car/media_library.dart';
 import 'src/catalog/catalog_database.dart';
 import 'src/library/library_controller.dart';
@@ -28,16 +29,22 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final catalog = CatalogDatabase.open();
   final browser = BrowserController(catalog);
+  CarPlayBridge? carPlay;
+  void catalogChanged() {
+    browser.refresh();
+    carPlay?.catalogChanged();
+  }
+
   final library = LibraryController(
     catalog: catalog,
     preferences: SharedPreferencesAsync(),
     location: LibraryLocation.forPlatform(),
-    onCatalogChanged: browser.refresh,
+    onCatalogChanged: catalogChanged,
   );
   final navidrome = NavidromeController(
     catalog: catalog,
     store: const SecureNavidromeStore(),
-    onCatalogChanged: browser.refresh,
+    onCatalogChanged: catalogChanged,
   );
   final offline = OfflineController(
     catalog: catalog,
@@ -47,7 +54,7 @@ Future<void> main() async {
     ),
     preferences: SharedPreferencesAsync(),
     excludeFromBackup: Platform.isIOS ? _excludeFromBackup : null,
-    onCatalogChanged: browser.refresh,
+    onCatalogChanged: catalogChanged,
   );
   navidrome.removeOfflineFiles = offline.deleteFiles;
   await library.load();
@@ -90,11 +97,14 @@ Future<void> main() async {
     handler: handler,
     artworkFile: artworkUri,
   );
-  handler.library = MediaLibrary(
+  final carLibrary = MediaLibrary(
     catalog: catalog,
     play: player.playQueue,
-    artworkUri: Platform.isAndroid ? artworkUri : null,
+    artworkUri: Platform.isAndroid || Platform.isIOS ? artworkUri : null,
   );
+  handler.library = carLibrary;
+  carPlay = Platform.isIOS ? CarPlayBridge(carLibrary) : null;
+  await carPlay?.start();
 
   runApp(
     AppScope(
