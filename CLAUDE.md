@@ -7,9 +7,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Seule partie existante : l'application Flutter dans `flutter/`. Étapes 1
 (socle : tags, catalogue, analyse locale), 2 (lecture locale, interface
 ordinateur) et 3 (interface téléphone, lecture en arrière-plan sur iPhone et
-Android), 4 (Navidrome) et 5 (hors ligne) faites ; étapes 6 (Android Auto,
-validée sur l'émulateur Android Automotive) et 7 (CarPlay, validée sur le
-simulateur iOS) codées, essais en voiture à faire ; étape 8 (Windows) codée,
+Android), 4 (Navidrome), 5 (hors ligne) et 7 (CarPlay, validée en voiture)
+faites ; étape 6 (Android Auto, validée sur l'émulateur Android Automotive)
+codée, essai en voiture à faire ; étape 8 (Windows) codée,
 non essayée. Sous Windows, `just_audio_windows` (WinRT MediaPlayer) lit et
 `audio_service_win` alimente les contrôles multimédia du système (SMTC) via
 le même `AudioService.init`. Windows ne se compile pas depuis macOS : job
@@ -114,10 +114,20 @@ Android Auto et CarPlay ne lisent que ce catalogue.
   io.archoad.sonerezh/com.ryanheise.audioservice.AudioService`.
 - CarPlay (`ios/Runner/CarPlay.swift` + `car/carplay_bridge.dart`) : scène
   `CPTemplateApplicationScene` déclarée dans `Info.plist`, onglets
-  `CPTabBarTemplate` → `CPListTemplate`, contenu demandé à la même
-  `MediaLibrary` par le canal `io.archoad.sonerezh/carplay` (Swift attend
-  `ready` de Dart). Toucher un morceau ouvre `CPNowPlayingTemplate` **puis**
-  lance la lecture (l'ordre inverse plantait, SIGSEGV). Moteur Flutter
+  `CPTabBarTemplate` (Genres, Compositeurs ; pas d'Artistes) →
+  `CPListTemplate`, contenu demandé par le canal `io.archoad.sonerezh/carplay`
+  (méthode `sections` ; Swift attend `ready` de Dart) à une `MediaLibrary`
+  `withArtists: false` : compositeur → albums, une section par album
+  (en-tête = album et pochette, lignes = morceaux, `albumGroups`). CarPlay
+  limite la profondeur d'une appli audio (cinq écrans avec la racine) et
+  l'arrête au-delà (`clientExceededHierarchyDepthLimit`, vu en voiture, pas
+  dans le simulateur) : au plus quatre écrans au-dessus des onglets, « À
+  l'écoute » compris. Toucher un morceau ouvre `CPNowPlayingTemplate`
+  **puis** lance la lecture sans attendre Dart (l'ordre inverse plantait,
+  SIGSEGV). Clé Navidrome au trousseau iOS en `first_unlock_this_device`
+  (migration des anciens éléments, attente du déverrouillage sinon) et
+  chargée sans bloquer le démarrage : CarPlay lance l'appli téléphone
+  verrouillé. Moteur Flutter
   **partagé** créé dans `AppDelegate.swift` (`sharedEngine`), écran du
   téléphone branché dessus par `SceneDelegate.swift` (pas de storyboard de
   scène) : CarPlay peut démarrer l'appli sans son interface. Droit

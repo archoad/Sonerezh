@@ -87,14 +87,26 @@ void main() {
       return const StandardMethodCodec().decodeEnvelope(reply!);
     }
 
-    final genres = await ask('children', MediaLibrary.genresId) as List;
-    expect((genres.single as Map)['title'], 'Clavecin');
-    var id = (genres.single as Map)['id'] as String;
-    for (var level = 0; level < 4; level++) {
-      final items = await ask('children', id) as List;
-      id = (items.single as Map)['id'] as String;
+    Future<List> sections(String id) async => await ask('sections', id) as List;
+    Map single(List sections) =>
+        ((sections.single as Map)['items'] as List).single as Map;
+
+    final genres = await sections(MediaLibrary.genresId);
+    expect((genres.single as Map).containsKey('title'), isFalse);
+    expect(single(genres)['title'], 'Clavecin');
+    var id = single(genres)['id'] as String;
+    // Compositeurs, artistes : un niveau chacun.
+    for (var level = 0; level < 2; level++) {
+      id = single(await sections(id))['id'] as String;
     }
-    await ask('play', id);
+    // Albums : une section par album, en-tête = album, lignes = morceaux.
+    final albums = await sections(id);
+    expect((albums.single as Map)['title'], 'Sonates');
+    expect((albums.single as Map)['subtitle'], 'Ross');
+    final track = single(albums);
+    expect(track['title'], 'Sonate K. 1');
+    expect(track['playable'], isTrue);
+    await ask('play', track['id']);
     expect(played, hasLength(1));
   });
 }

@@ -104,6 +104,30 @@ void main() {
     expect(played.single.$2, 1);
   });
 
+  test('CarPlay : Compositeurs → albums groupés avec leurs morceaux', () async {
+    final car = MediaLibrary(
+      catalog: db,
+      play: library.play,
+      withArtists: false,
+    );
+    final composers = await car.children(MediaLibrary.composersId);
+    expect(titles(composers), ['Bach', 'Scarlatti', 'Tarrega']);
+    expect(await car.albumGroups(composers.first.id), isNotNull);
+
+    final groups = (await car.albumGroups(composers.first.id))!;
+    expect(titles([for (final g in groups) g.album]), [
+      'Concertos pour clavecin',
+    ]);
+    expect(groups.single.album.artist, 'Pinnock');
+    final tracks = groups.single.tracks;
+    expect(titles(tracks).first, 'BWV 1052 - 1 - Allegro');
+
+    await car.playFromId(tracks[2].id);
+    expect(played.single.$1, titles(tracks));
+    expect(played.single.$2, 2);
+    expect(await car.albumGroups(MediaLibrary.genresId), isNull);
+  });
+
   test('onglet Artistes : compilations en tête', () async {
     final artists = await library.children(MediaLibrary.artistsId);
     expect(titles(artists), ['Compilations', 'Pinnock', 'Ross']);

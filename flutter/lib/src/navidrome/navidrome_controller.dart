@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../catalog/catalog_database.dart';
@@ -22,32 +24,82 @@ class SecureNavidromeStore implements NavidromeStore {
   static const _serverKey = 'navidrome.server';
   static const _apiKeyKey = 'navidrome.apiKey';
 
+  /// Marque des éléments réécrits avec l'accessibilité [_iosOptions].
+  static const _migratedKey = 'navidrome.firstUnlock';
+
+  // iOS : lisible dès le premier déverrouillage, pour que CarPlay démarre
+  // l'appli téléphone verrouillé (accessibilité par défaut : appareil
+  // déverrouillé seulement). Pas de sauvegarde vers un autre appareil.
+  static const _iosOptions = IOSOptions(
+    accessibility: KeychainAccessibility.first_unlock_this_device,
+  );
+
   // Trousseau classique sous macOS : le trousseau « protection des données »
   // exige un groupe d'accès signé, absent des versions de développement.
   static const _storage = FlutterSecureStorage(
+    iOptions: _iosOptions,
     mOptions: MacOsOptions(usesDataProtectionKeychain: false),
   );
 
   @override
   Future<SubsonicCredentials?> read() async {
-    final server = await _storage.read(key: _serverKey);
-    final apiKey = await _storage.read(key: _apiKeyKey);
+    final String? server;
+    final String? apiKey;
+    try {
+      server = await _storage.read(key: _serverKey);
+      apiKey = await _storage.read(key: _apiKeyKey);
+    } on PlatformException {
+      // Éléments d'avant la migration, illisibles téléphone verrouillé :
+      // réessai au déverrouillage.
+      if (!Platform.isIOS || !await _waitForUnlock()) rethrow;
+      return read();
+    }
     if (server == null || apiKey == null) return null;
     final uri = Uri.tryParse(server);
     if (uri == null || uri.scheme != 'https') return null;
-    return SubsonicCredentials(server: uri, apiKey: apiKey);
+    final credentials = SubsonicCredentials(server: uri, apiKey: apiKey);
+    if (Platform.isIOS && await _storage.read(key: _migratedKey) == null) {
+      await _migrate(credentials);
+    }
+    return credentials;
+  }
+
+  /// Réécrit les éléments sous la nouvelle accessibilité (la suppression
+  /// du greffon couvre toutes les accessibilités).
+  Future<void> _migrate(SubsonicCredentials credentials) async {
+    try {
+      await _storage.delete(key: _serverKey);
+      await _storage.delete(key: _apiKeyKey);
+      await write(credentials);
+    } on PlatformException {
+      // Nouvel essai au prochain démarrage.
+    }
+  }
+
+  /// Attend le déverrouillage si le téléphone est verrouillé ; faux s'il
+  /// ne l'était pas (l'échec a une autre cause).
+  static Future<bool> _waitForUnlock() async {
+    if (await _storage.isCupertinoProtectedDataAvailable() ?? true) {
+      return false;
+    }
+    final changes = _storage.onCupertinoProtectedDataAvailabilityChanged;
+    if (changes == null) return false;
+    await changes.firstWhere((available) => available);
+    return true;
   }
 
   @override
   Future<void> write(SubsonicCredentials credentials) async {
     await _storage.write(key: _serverKey, value: credentials.server.toString());
     await _storage.write(key: _apiKeyKey, value: credentials.apiKey);
+    await _storage.write(key: _migratedKey, value: '1');
   }
 
   @override
   Future<void> clear() async {
     await _storage.delete(key: _apiKeyKey);
     await _storage.delete(key: _serverKey);
+    await _storage.delete(key: _migratedKey);
   }
 }
 

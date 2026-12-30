@@ -16,10 +16,19 @@ typedef PlayTracks = Future<void> Function(List<TrackItem> items, int start);
 /// `a` artiste (`n:<nom>` ou `comp` pour les compilations), `k` clé
 /// d'album, `t` identifiant du morceau.
 class MediaLibrary {
-  MediaLibrary({required this.catalog, required this.play, this.artworkUri});
+  MediaLibrary({
+    required this.catalog,
+    required this.play,
+    this.artworkUri,
+    this.withArtists = true,
+  });
 
   final CatalogDatabase catalog;
   final PlayTracks play;
+
+  /// Faux : un compositeur mène directement à ses albums (CarPlay, où
+  /// l'onglet Artistes n'existe pas non plus).
+  final bool withArtists;
 
   /// Adresse lisible par la voiture d'une pochette (`artworkRefOf`) ;
   /// `null` : listes sans pochettes.
@@ -60,7 +69,10 @@ class MediaLibrary {
       case composersId:
         return [
           for (final c in await catalog.composers(genre: filter.genre))
-            _folder(_id(artistsId, {...p, 'c': c.name}), S.composer(c.name)),
+            _folder(
+              _id(withArtists ? artistsId : 'albums', {...p, 'c': c.name}),
+              S.composer(c.name),
+            ),
         ];
       case artistsId:
         return [
@@ -71,23 +83,7 @@ class MediaLibrary {
             _folder(_id('albums', {...p, 'a': _artistParam(a)}), S.artist(a)),
         ];
       case 'albums':
-        final albums = await catalog.albums(
-          genre: filter.genre,
-          composer: filter.composer,
-          artist: filter.artist,
-        );
-        final art = await _artworks([for (final a in albums) a.artworkRef]);
-        return [
-          for (final album in albums)
-            _folder(
-              _id('tracks', {...p, 'k': album.key}),
-              S.album(album.title),
-              subtitle: album.compilation
-                  ? S.compilations
-                  : album.albumArtist ?? S.unknownArtist,
-              artUri: art[album.artworkRef],
-            ),
-        ];
+        return [for (final a in await _albums(p)) a.folder];
       case 'tracks':
         final items = await catalog.tracksFor(filter);
         final art = await _artworks([
@@ -103,6 +99,53 @@ class MediaLibrary {
         ];
     }
     return const [];
+  }
+
+  /// Albums d'un nœud `albums` avec leurs morceaux, pour un écran d'un
+  /// seul niveau (CarPlay limite la profondeur) ; `null` pour les autres
+  /// nœuds.
+  Future<List<AlbumGroup>?> albumGroups(String parentId) async {
+    final uri = Uri.tryParse(parentId);
+    if (uri == null || uri.path != 'albums') return null;
+    final p = uri.queryParameters;
+    return [
+      for (final a in await _albums(p))
+        AlbumGroup(a.folder, [
+          for (final item in await catalog.tracksFor(
+            _filterOf({...p, 'k': a.key}),
+          ))
+            _track(
+              _id('track', {...p, 'k': a.key, 't': '${item.row.id}'}),
+              item,
+            ),
+        ]),
+    ];
+  }
+
+  Future<List<({String key, MediaItem folder})>> _albums(
+    Map<String, String> p,
+  ) async {
+    final filter = _filterOf(p);
+    final albums = await catalog.albums(
+      genre: filter.genre,
+      composer: filter.composer,
+      artist: filter.artist,
+    );
+    final art = await _artworks([for (final a in albums) a.artworkRef]);
+    return [
+      for (final album in albums)
+        (
+          key: album.key,
+          folder: _folder(
+            _id('tracks', {...p, 'k': album.key}),
+            S.album(album.title),
+            subtitle: album.compilation
+                ? S.compilations
+                : album.albumArtist ?? S.unknownArtist,
+            artUri: art[album.artworkRef],
+          ),
+        ),
+    ];
   }
 
   /// Joue l'album (ou la sélection) d'un morceau choisi dans la liste, à
@@ -236,4 +279,12 @@ class MediaLibrary {
       playable: true,
     );
   }
+}
+
+/// Un album ([album], non jouable) et ses morceaux.
+class AlbumGroup {
+  const AlbumGroup(this.album, this.tracks);
+
+  final MediaItem album;
+  final List<MediaItem> tracks;
 }

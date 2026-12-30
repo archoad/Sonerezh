@@ -58,7 +58,9 @@ Future<void> main() async {
   );
   navidrome.removeOfflineFiles = offline.deleteFiles;
   await library.load();
-  await navidrome.load();
+  // Sous iOS, la clé attend le déverrouillage du téléphone si CarPlay a
+  // lancé l'appli avant : le reste démarre sans elle.
+  final navidromeLoaded = navidrome.load().catchError((Object _) {});
   await offline.load();
   final locator = TrackLocator(
     library: library,
@@ -102,7 +104,16 @@ Future<void> main() async {
     artworkUri: Platform.isAndroid || Platform.isIOS ? artworkUri : null,
   );
   handler.library = carLibrary;
-  carPlay = Platform.isIOS ? CarPlayBridge(carLibrary) : null;
+  carPlay = Platform.isIOS
+      ? CarPlayBridge(
+          MediaLibrary(
+            catalog: catalog,
+            play: player.playQueue,
+            artworkUri: artworkUri,
+            withArtists: false,
+          ),
+        )
+      : null;
   await carPlay?.start();
 
   runApp(
@@ -122,6 +133,7 @@ Future<void> main() async {
   await browser.refresh();
   unawaited(library.scan());
   // En mode hors ligne, aucun appel au serveur.
+  await navidromeLoaded;
   if (!offline.enabled) unawaited(navidrome.sync());
 }
 

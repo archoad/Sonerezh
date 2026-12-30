@@ -25,9 +25,8 @@ class CarPlayBridge {
 
   Future<Object?> _handle(MethodCall call) async {
     switch (call.method) {
-      case 'children':
-        final items = await library.children(call.arguments as String);
-        return [for (final item in items) itemToMap(item)];
+      case 'sections':
+        return sectionsOf(call.arguments as String);
       case 'play':
         await library.playFromId(call.arguments as String);
         return null;
@@ -41,6 +40,29 @@ class CarPlayBridge {
     } on MissingPluginException {
       // Pas d'interface CarPlay (tests, autre plateforme).
     }
+  }
+
+  /// Contenu d'un écran : une section par album pour une liste d'albums
+  /// (album et morceaux sur un seul niveau : CarPlay limite la profondeur
+  /// des écrans), sinon une seule section sans en-tête.
+  Future<List<Map<String, Object?>>> sectionsOf(String id) async {
+    final groups = await library.albumGroups(id);
+    if (groups == null) {
+      return [
+        {
+          'items': [
+            for (final item in await library.children(id)) itemToMap(item),
+          ],
+        },
+      ];
+    }
+    return [
+      for (final group in groups)
+        {
+          ...itemToMap(group.album),
+          'items': [for (final track in group.tracks) itemToMap(track)],
+        },
+    ];
   }
 
   /// Élément transmis à Swift ; la pochette est un chemin de fichier.
