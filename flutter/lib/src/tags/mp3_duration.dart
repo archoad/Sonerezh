@@ -7,19 +7,32 @@ import 'dart:typed_data';
 /// Ordre de préférence : en-tête Xing/Info (LAME, VBR et CBR), en-tête VBRI
 /// (Fraunhofer), sinon débit constant du premier frame. Renvoie `null` si aucun
 /// frame MPEG valide n'est trouvé.
-int? mp3DurationMs(Uint8List head, int audioBytes) {
+int? mp3DurationMs(Uint8List head, int audioBytes) =>
+    mp3AudioInfo(head, audioBytes)?.durationMs;
+
+/// Durée (voir [mp3DurationMs]) et débit en kbit/s : débit moyen d'un flux
+/// à débit variable (en-tête Xing/VBRI), sinon celui du premier frame.
+({int durationMs, int bitrateKbps})? mp3AudioInfo(
+  Uint8List head,
+  int audioBytes,
+) {
   final frame = _findFrame(head);
   if (frame == null) return null;
   final (offset, h) = frame;
+  final bytes = audioBytes - offset;
 
   final frames = _xingFrames(head, offset, h) ?? _vbriFrames(head, offset);
   if (frames != null && frames > 0) {
-    return (frames * h.samplesPerFrame * 1000 / h.sampleRate).round();
+    final ms = (frames * h.samplesPerFrame * 1000 / h.sampleRate).round();
+    // kbit/s = bits par milliseconde.
+    final average = bytes > 0 && ms > 0 ? (bytes * 8 / ms).round() : 0;
+    return (durationMs: ms, bitrateKbps: average > 0 ? average : h.bitrateKbps);
   }
-  final bytes = audioBytes - offset;
   if (bytes <= 0) return null;
-  // kbit/s = bits par milliseconde.
-  return (bytes * 8 / h.bitrateKbps).round();
+  return (
+    durationMs: (bytes * 8 / h.bitrateKbps).round(),
+    bitrateKbps: h.bitrateKbps,
+  );
 }
 
 class _Header {

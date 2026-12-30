@@ -12,8 +12,12 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
   ) {
     guard let windowScene = scene as? UIWindowScene else { return }
     let window = UIWindow(windowScene: windowScene)
-    window.rootViewController = FlutterViewController(
+    let controller = FlutterViewController(
       engine: sharedEngine, nibName: nil, bundle: nil)
+    // Garde l'écran de démarrage jusqu'à la première image de Flutter (pas
+    // automatique avec un moteur partagé).
+    controller.loadDefaultSplashScreenView()
+    window.rootViewController = controller
     self.window = window
     window.makeKeyAndVisible()
   }

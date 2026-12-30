@@ -2,8 +2,8 @@
 /// accents, et les suites de chiffres sont comparées par leur valeur
 /// (« Danse 4 » avant « Danse 10 »).
 int compareNatural(String a, String b) {
-  final ka = _fold(a);
-  final kb = _fold(b);
+  final ka = foldText(a);
+  final kb = foldText(b);
   var i = 0;
   var j = 0;
   while (i < ka.length && j < kb.length) {
@@ -37,7 +37,8 @@ int compareNatural(String a, String b) {
 
 bool _isDigit(int c) => c >= 0x30 && c <= 0x39;
 
-String _fold(String s) {
+/// Texte sans casse ni accents, pour comparer et chercher.
+String foldText(String s) {
   final out = StringBuffer();
   for (final rune in s.toLowerCase().runes) {
     final ch = String.fromCharCode(rune);

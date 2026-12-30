@@ -43,6 +43,11 @@ class Tracks extends Table {
   TextColumn get grouping => text().nullable()();
   TextColumn get work => text().nullable()();
   IntColumn get durationMs => integer().nullable()();
+
+  /// Débit en kbit/s et format du fichier (« mp3 »…), affichés à côté du
+  /// compositeur.
+  IntColumn get bitrateKbps => integer().nullable()();
+  TextColumn get format => text().nullable()();
   BoolColumn get hasArtwork => boolean().withDefault(const Constant(false))();
 
   /// Identifiant de pochette Navidrome (`coverArt`), pour les morceaux de
@@ -119,7 +124,7 @@ String? artworkRefOf(TrackRow row) {
   };
 }
 
-/// Entrée de la colonne Artistes : un interprète, ou les compilations.
+/// Entrée de la colonne Interprètes : un interprète, ou les compilations.
 sealed class ArtistFacet {
   const ArtistFacet();
 }
@@ -127,7 +132,7 @@ sealed class ArtistFacet {
 final class NamedArtist extends ArtistFacet {
   const NamedArtist(this.name);
 
-  /// [unknownTagValue] pour « Artiste inconnu ».
+  /// [unknownTagValue] pour « Interprète inconnu ».
   final String name;
 
   @override
@@ -147,7 +152,7 @@ final class CompilationsArtist extends ArtistFacet {
   int get hashCode => 0;
 }
 
-/// Sélection dans le navigateur Genres → Compositeurs → Artistes → Albums.
+/// Sélection dans le navigateur Genres → Compositeurs → Interprètes → Albums.
 /// Un champ `null` signifie « Tous ».
 class BrowseFilter {
   const BrowseFilter({this.genre, this.composer, this.artist, this.albumKey});
@@ -156,6 +161,19 @@ class BrowseFilter {
   final String? composer;
   final ArtistFacet? artist;
   final String? albumKey;
+
+  /// Même sélection, restreinte aux champs donnés.
+  BrowseFilter and({
+    String? genre,
+    String? composer,
+    ArtistFacet? artist,
+    String? albumKey,
+  }) => BrowseFilter(
+    genre: genre ?? this.genre,
+    composer: composer ?? this.composer,
+    artist: artist ?? this.artist,
+    albumKey: albumKey ?? this.albumKey,
+  );
 }
 
 class ComposerEntry {
@@ -233,7 +251,7 @@ class CatalogDatabase extends _$CatalogDatabase {
   );
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -255,6 +273,15 @@ class CatalogDatabase extends _$CatalogDatabase {
       }
       // v4 : téléchargements pour l'écoute hors ligne.
       if (from < 4) await m.addColumn(tracks, tracks.offlineFile);
+      // v5 : format et débit. Les fichiers locaux sont relus ; la prochaine
+      // synchronisation remplit les morceaux Navidrome.
+      if (from < 5) {
+        await m.addColumn(tracks, tracks.bitrateKbps);
+        await m.addColumn(tracks, tracks.format);
+        await customStatement(
+          "UPDATE tracks SET modified_at = NULL WHERE source = 'local'",
+        );
+      }
     },
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
   );
@@ -302,6 +329,8 @@ class CatalogDatabase extends _$CatalogDatabase {
       grouping: Value(tags.grouping),
       work: Value(tags.work),
       durationMs: Value(tags.durationMs),
+      bitrateKbps: Value(tags.bitrateKbps),
+      format: Value(tags.format),
       hasArtwork: Value(tags.hasArtwork),
       coverArtId: Value(coverArtId),
       matchKey: Value(matchKeyFor(tags)),
@@ -453,8 +482,8 @@ class CatalogDatabase extends _$CatalogDatabase {
     });
   }
 
-  /// Colonne Artistes, filtrée par le genre et le compositeur : « Compilations »
-  /// en tête s'il y en a, puis les interprètes, « Artiste inconnu » en dernier.
+  /// Colonne Interprètes, filtrée par le genre et le compositeur : « Compilations »
+  /// en tête s'il y en a, puis les interprètes, « Interprète inconnu » en dernier.
   Future<List<ArtistFacet>> artists({String? genre, String? composer}) async {
     final where = _where(BrowseFilter(genre: genre, composer: composer));
     final rows = await customSelect(
@@ -542,10 +571,14 @@ class CatalogDatabase extends _$CatalogDatabase {
   }
 
   /// Morceaux dont le titre, l'album, l'interprète ou un compositeur
-  /// contient [query] (sans casse pour les lettres ASCII), dans l'ordre des
-  /// albums, au plus [limit].
-  Future<List<TrackItem>> search(String query, {int limit = 50}) async {
-    final where = _where(const BrowseFilter());
+  /// contient [query] (sans casse pour les lettres ASCII), dans la sélection
+  /// [within], dans l'ordre des albums, au plus [limit].
+  Future<List<TrackItem>> search(
+    String query, {
+    int limit = 50,
+    BrowseFilter within = const BrowseFilter(),
+  }) async {
+    final where = _where(within);
     final pattern =
         '%${query.replaceAllMapped(RegExp(r'[\\%_]'), (m) => '\\${m[0]}')}%';
     final like = Variable.withString(pattern);
@@ -560,7 +593,7 @@ class CatalogDatabase extends _$CatalogDatabase {
           r"ESCAPE '\')) "
           'LIMIT ${limit * 4}',
           variables: [...where.variables, like, like, like, like],
-          readsFrom: {tracks, trackComposers},
+          readsFrom: {tracks, trackGenres, trackComposers},
         ).map((r) {
           return TrackItem(
             tracks.map(r.data),

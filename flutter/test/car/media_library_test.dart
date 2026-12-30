@@ -71,12 +71,12 @@ void main() {
 
   test('racine : trois onglets navigables', () async {
     final root = await library.children(AudioService.browsableRootId);
-    expect(titles(root), ['Genres', 'Compositeurs', 'Artistes']);
+    expect(titles(root), ['Genres', 'Compositeurs', 'Interprètes']);
     expect(root.every((i) => i.playable == false), isTrue);
     expect(await library.children(AudioService.recentRootId), isEmpty);
   });
 
-  test('Genres → Compositeurs → Artistes → Albums → Morceaux', () async {
+  test('Genres → Compositeurs → Interprètes → Albums → Morceaux', () async {
     final genres = await library.children(MediaLibrary.genresId);
     expect(titles(genres), ['Classique Clavecin', 'Classique Guitare']);
 
@@ -128,7 +128,7 @@ void main() {
     expect(await car.albumGroups(MediaLibrary.genresId), isNull);
   });
 
-  test('onglet Artistes : compilations en tête', () async {
+  test('onglet Interprètes : compilations en tête', () async {
     final artists = await library.children(MediaLibrary.artistsId);
     expect(titles(artists), ['Compilations', 'Pinnock', 'Ross']);
     final albums = await library.children(artists.first.id);

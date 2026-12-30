@@ -45,15 +45,19 @@ abstract final class TrackFileReader {
         }
       }
 
-      int? duration;
+      ({int durationMs, int bitrateKbps})? audio;
       if (audioEnd > audioStart) {
         file.setPositionSync(audioStart);
         final head = file.readSync(_audioProbe);
-        duration = mp3DurationMs(head, audioEnd - audioStart);
+        audio = mp3AudioInfo(head, audioEnd - audioStart);
       }
       tags ??= const TrackTags();
       // La durée mesurée l'emporte sur TLEN, souvent faux.
-      return tags.withDuration(duration ?? tags.durationMs);
+      return tags.withAudio(
+        durationMs: audio?.durationMs ?? tags.durationMs,
+        bitrateKbps: audio?.bitrateKbps,
+        format: 'mp3',
+      );
     } finally {
       file.closeSync();
     }

@@ -48,6 +48,14 @@ void main() {
     test('pas de frame MPEG', () {
       expect(mp3DurationMs(Uint8List(1000), 1000), isNull);
     });
+
+    test('débit : celui du frame en CBR, moyen avec un en-tête Xing', () {
+      final cbr = cbrFrames(seconds: 10);
+      expect(mp3AudioInfo(cbr, cbr.length)?.bitrateKbps, 128);
+      // 10 000 frames (261 224 ms) pour 50 Mo : 1 531 kbit/s en moyenne.
+      final vbr = xingStream(frames: 10000);
+      expect(mp3AudioInfo(vbr, 50 * 1000 * 1000)?.bitrateKbps, 1531);
+    });
   });
 
   group('TrackFileReader', () {

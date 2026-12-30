@@ -7,7 +7,7 @@ import '../ui/strings.dart';
 typedef PlayTracks = Future<void> Function(List<TrackItem> items, int start);
 
 /// Arborescence présentée aux écrans de voiture (Android Auto), sur le
-/// modèle du navigateur : Genres → Compositeurs → Artistes → Albums →
+/// modèle du navigateur : Genres → Compositeurs → Interprètes → Albums →
 /// Morceaux. Chaque onglet de la racine entre dans cette chaîne à son
 /// niveau.
 ///
@@ -27,7 +27,7 @@ class MediaLibrary {
   final PlayTracks play;
 
   /// Faux : un compositeur mène directement à ses albums (CarPlay, où
-  /// l'onglet Artistes n'existe pas non plus).
+  /// l'onglet Interprètes n'existe pas non plus).
   final bool withArtists;
 
   /// Adresse lisible par la voiture d'une pochette (`artworkRefOf`) ;

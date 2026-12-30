@@ -180,6 +180,26 @@ class $TracksTable extends Tracks with TableInfo<$TracksTable, TrackRow> {
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _bitrateKbpsMeta = const VerificationMeta(
+    'bitrateKbps',
+  );
+  @override
+  late final GeneratedColumn<int> bitrateKbps = GeneratedColumn<int>(
+    'bitrate_kbps',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _formatMeta = const VerificationMeta('format');
+  @override
+  late final GeneratedColumn<String> format = GeneratedColumn<String>(
+    'format',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _hasArtworkMeta = const VerificationMeta(
     'hasArtwork',
   );
@@ -269,6 +289,8 @@ class $TracksTable extends Tracks with TableInfo<$TracksTable, TrackRow> {
     grouping,
     work,
     durationMs,
+    bitrateKbps,
+    format,
     hasArtwork,
     coverArtId,
     matchKey,
@@ -393,6 +415,21 @@ class $TracksTable extends Tracks with TableInfo<$TracksTable, TrackRow> {
         durationMs.isAcceptableOrUnknown(data['duration_ms']!, _durationMsMeta),
       );
     }
+    if (data.containsKey('bitrate_kbps')) {
+      context.handle(
+        _bitrateKbpsMeta,
+        bitrateKbps.isAcceptableOrUnknown(
+          data['bitrate_kbps']!,
+          _bitrateKbpsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('format')) {
+      context.handle(
+        _formatMeta,
+        format.isAcceptableOrUnknown(data['format']!, _formatMeta),
+      );
+    }
     if (data.containsKey('has_artwork')) {
       context.handle(
         _hasArtworkMeta,
@@ -514,6 +551,14 @@ class $TracksTable extends Tracks with TableInfo<$TracksTable, TrackRow> {
         DriftSqlType.int,
         data['${effectivePrefix}duration_ms'],
       ),
+      bitrateKbps: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}bitrate_kbps'],
+      ),
+      format: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}format'],
+      ),
       hasArtwork: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}has_artwork'],
@@ -575,6 +620,11 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
   final String? grouping;
   final String? work;
   final int? durationMs;
+
+  /// Débit en kbit/s et format du fichier (« mp3 »…), affichés à côté du
+  /// compositeur.
+  final int? bitrateKbps;
+  final String? format;
   final bool hasArtwork;
 
   /// Identifiant de pochette Navidrome (`coverArt`), pour les morceaux de
@@ -610,6 +660,8 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
     this.grouping,
     this.work,
     this.durationMs,
+    this.bitrateKbps,
+    this.format,
     required this.hasArtwork,
     this.coverArtId,
     required this.matchKey,
@@ -659,6 +711,12 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
     }
     if (!nullToAbsent || durationMs != null) {
       map['duration_ms'] = Variable<int>(durationMs);
+    }
+    if (!nullToAbsent || bitrateKbps != null) {
+      map['bitrate_kbps'] = Variable<int>(bitrateKbps);
+    }
+    if (!nullToAbsent || format != null) {
+      map['format'] = Variable<String>(format);
     }
     map['has_artwork'] = Variable<bool>(hasArtwork);
     if (!nullToAbsent || coverArtId != null) {
@@ -713,6 +771,12 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
       durationMs: durationMs == null && nullToAbsent
           ? const Value.absent()
           : Value(durationMs),
+      bitrateKbps: bitrateKbps == null && nullToAbsent
+          ? const Value.absent()
+          : Value(bitrateKbps),
+      format: format == null && nullToAbsent
+          ? const Value.absent()
+          : Value(format),
       hasArtwork: Value(hasArtwork),
       coverArtId: coverArtId == null && nullToAbsent
           ? const Value.absent()
@@ -754,6 +818,8 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
       grouping: serializer.fromJson<String?>(json['grouping']),
       work: serializer.fromJson<String?>(json['work']),
       durationMs: serializer.fromJson<int?>(json['durationMs']),
+      bitrateKbps: serializer.fromJson<int?>(json['bitrateKbps']),
+      format: serializer.fromJson<String?>(json['format']),
       hasArtwork: serializer.fromJson<bool>(json['hasArtwork']),
       coverArtId: serializer.fromJson<String?>(json['coverArtId']),
       matchKey: serializer.fromJson<String>(json['matchKey']),
@@ -784,6 +850,8 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
       'grouping': serializer.toJson<String?>(grouping),
       'work': serializer.toJson<String?>(work),
       'durationMs': serializer.toJson<int?>(durationMs),
+      'bitrateKbps': serializer.toJson<int?>(bitrateKbps),
+      'format': serializer.toJson<String?>(format),
       'hasArtwork': serializer.toJson<bool>(hasArtwork),
       'coverArtId': serializer.toJson<String?>(coverArtId),
       'matchKey': serializer.toJson<String>(matchKey),
@@ -810,6 +878,8 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
     Value<String?> grouping = const Value.absent(),
     Value<String?> work = const Value.absent(),
     Value<int?> durationMs = const Value.absent(),
+    Value<int?> bitrateKbps = const Value.absent(),
+    Value<String?> format = const Value.absent(),
     bool? hasArtwork,
     Value<String?> coverArtId = const Value.absent(),
     String? matchKey,
@@ -833,6 +903,8 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
     grouping: grouping.present ? grouping.value : this.grouping,
     work: work.present ? work.value : this.work,
     durationMs: durationMs.present ? durationMs.value : this.durationMs,
+    bitrateKbps: bitrateKbps.present ? bitrateKbps.value : this.bitrateKbps,
+    format: format.present ? format.value : this.format,
     hasArtwork: hasArtwork ?? this.hasArtwork,
     coverArtId: coverArtId.present ? coverArtId.value : this.coverArtId,
     matchKey: matchKey ?? this.matchKey,
@@ -870,6 +942,10 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
       durationMs: data.durationMs.present
           ? data.durationMs.value
           : this.durationMs,
+      bitrateKbps: data.bitrateKbps.present
+          ? data.bitrateKbps.value
+          : this.bitrateKbps,
+      format: data.format.present ? data.format.value : this.format,
       hasArtwork: data.hasArtwork.present
           ? data.hasArtwork.value
           : this.hasArtwork,
@@ -906,6 +982,8 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
           ..write('grouping: $grouping, ')
           ..write('work: $work, ')
           ..write('durationMs: $durationMs, ')
+          ..write('bitrateKbps: $bitrateKbps, ')
+          ..write('format: $format, ')
           ..write('hasArtwork: $hasArtwork, ')
           ..write('coverArtId: $coverArtId, ')
           ..write('matchKey: $matchKey, ')
@@ -934,6 +1012,8 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
     grouping,
     work,
     durationMs,
+    bitrateKbps,
+    format,
     hasArtwork,
     coverArtId,
     matchKey,
@@ -961,6 +1041,8 @@ class TrackRow extends DataClass implements Insertable<TrackRow> {
           other.grouping == this.grouping &&
           other.work == this.work &&
           other.durationMs == this.durationMs &&
+          other.bitrateKbps == this.bitrateKbps &&
+          other.format == this.format &&
           other.hasArtwork == this.hasArtwork &&
           other.coverArtId == this.coverArtId &&
           other.matchKey == this.matchKey &&
@@ -986,6 +1068,8 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
   final Value<String?> grouping;
   final Value<String?> work;
   final Value<int?> durationMs;
+  final Value<int?> bitrateKbps;
+  final Value<String?> format;
   final Value<bool> hasArtwork;
   final Value<String?> coverArtId;
   final Value<String> matchKey;
@@ -1009,6 +1093,8 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
     this.grouping = const Value.absent(),
     this.work = const Value.absent(),
     this.durationMs = const Value.absent(),
+    this.bitrateKbps = const Value.absent(),
+    this.format = const Value.absent(),
     this.hasArtwork = const Value.absent(),
     this.coverArtId = const Value.absent(),
     this.matchKey = const Value.absent(),
@@ -1033,6 +1119,8 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
     this.grouping = const Value.absent(),
     this.work = const Value.absent(),
     this.durationMs = const Value.absent(),
+    this.bitrateKbps = const Value.absent(),
+    this.format = const Value.absent(),
     this.hasArtwork = const Value.absent(),
     this.coverArtId = const Value.absent(),
     this.matchKey = const Value.absent(),
@@ -1060,6 +1148,8 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
     Expression<String>? grouping,
     Expression<String>? work,
     Expression<int>? durationMs,
+    Expression<int>? bitrateKbps,
+    Expression<String>? format,
     Expression<bool>? hasArtwork,
     Expression<String>? coverArtId,
     Expression<String>? matchKey,
@@ -1084,6 +1174,8 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
       if (grouping != null) 'grouping': grouping,
       if (work != null) 'work': work,
       if (durationMs != null) 'duration_ms': durationMs,
+      if (bitrateKbps != null) 'bitrate_kbps': bitrateKbps,
+      if (format != null) 'format': format,
       if (hasArtwork != null) 'has_artwork': hasArtwork,
       if (coverArtId != null) 'cover_art_id': coverArtId,
       if (matchKey != null) 'match_key': matchKey,
@@ -1110,6 +1202,8 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
     Value<String?>? grouping,
     Value<String?>? work,
     Value<int?>? durationMs,
+    Value<int?>? bitrateKbps,
+    Value<String?>? format,
     Value<bool>? hasArtwork,
     Value<String?>? coverArtId,
     Value<String>? matchKey,
@@ -1134,6 +1228,8 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
       grouping: grouping ?? this.grouping,
       work: work ?? this.work,
       durationMs: durationMs ?? this.durationMs,
+      bitrateKbps: bitrateKbps ?? this.bitrateKbps,
+      format: format ?? this.format,
       hasArtwork: hasArtwork ?? this.hasArtwork,
       coverArtId: coverArtId ?? this.coverArtId,
       matchKey: matchKey ?? this.matchKey,
@@ -1196,6 +1292,12 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
     if (durationMs.present) {
       map['duration_ms'] = Variable<int>(durationMs.value);
     }
+    if (bitrateKbps.present) {
+      map['bitrate_kbps'] = Variable<int>(bitrateKbps.value);
+    }
+    if (format.present) {
+      map['format'] = Variable<String>(format.value);
+    }
     if (hasArtwork.present) {
       map['has_artwork'] = Variable<bool>(hasArtwork.value);
     }
@@ -1236,6 +1338,8 @@ class TracksCompanion extends UpdateCompanion<TrackRow> {
           ..write('grouping: $grouping, ')
           ..write('work: $work, ')
           ..write('durationMs: $durationMs, ')
+          ..write('bitrateKbps: $bitrateKbps, ')
+          ..write('format: $format, ')
           ..write('hasArtwork: $hasArtwork, ')
           ..write('coverArtId: $coverArtId, ')
           ..write('matchKey: $matchKey, ')
@@ -1811,6 +1915,8 @@ typedef $$TracksTableCreateCompanionBuilder = TracksCompanion Function({
   Value<String?> grouping,
   Value<String?> work,
   Value<int?> durationMs,
+  Value<int?> bitrateKbps,
+  Value<String?> format,
   Value<bool> hasArtwork,
   Value<String?> coverArtId,
   Value<String> matchKey,
@@ -1835,6 +1941,8 @@ typedef $$TracksTableUpdateCompanionBuilder = TracksCompanion Function({
   Value<String?> grouping,
   Value<String?> work,
   Value<int?> durationMs,
+  Value<int?> bitrateKbps,
+  Value<String?> format,
   Value<bool> hasArtwork,
   Value<String?> coverArtId,
   Value<String> matchKey,
@@ -1972,6 +2080,16 @@ class $$TracksTableFilterComposer
 
   ColumnFilters<int> get durationMs => $composableBuilder(
     column: $table.durationMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get bitrateKbps => $composableBuilder(
+    column: $table.bitrateKbps,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get format => $composableBuilder(
+    column: $table.format,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2145,6 +2263,16 @@ class $$TracksTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get bitrateKbps => $composableBuilder(
+    column: $table.bitrateKbps,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get format => $composableBuilder(
+    column: $table.format,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get hasArtwork => $composableBuilder(
     column: $table.hasArtwork,
     builder: (column) => ColumnOrderings(column),
@@ -2244,6 +2372,14 @@ class $$TracksTableAnnotationComposer
     column: $table.durationMs,
     builder: (column) => column,
   );
+
+  GeneratedColumn<int> get bitrateKbps => $composableBuilder(
+    column: $table.bitrateKbps,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get format =>
+      $composableBuilder(column: $table.format, builder: (column) => column);
 
   GeneratedColumn<bool> get hasArtwork => $composableBuilder(
     column: $table.hasArtwork,
@@ -2369,6 +2505,8 @@ class $$TracksTableTableManager
                 Value<String?> grouping = const Value.absent(),
                 Value<String?> work = const Value.absent(),
                 Value<int?> durationMs = const Value.absent(),
+                Value<int?> bitrateKbps = const Value.absent(),
+                Value<String?> format = const Value.absent(),
                 Value<bool> hasArtwork = const Value.absent(),
                 Value<String?> coverArtId = const Value.absent(),
                 Value<String> matchKey = const Value.absent(),
@@ -2392,6 +2530,8 @@ class $$TracksTableTableManager
                 grouping: grouping,
                 work: work,
                 durationMs: durationMs,
+                bitrateKbps: bitrateKbps,
+                format: format,
                 hasArtwork: hasArtwork,
                 coverArtId: coverArtId,
                 matchKey: matchKey,
@@ -2417,6 +2557,8 @@ class $$TracksTableTableManager
                 Value<String?> grouping = const Value.absent(),
                 Value<String?> work = const Value.absent(),
                 Value<int?> durationMs = const Value.absent(),
+                Value<int?> bitrateKbps = const Value.absent(),
+                Value<String?> format = const Value.absent(),
                 Value<bool> hasArtwork = const Value.absent(),
                 Value<String?> coverArtId = const Value.absent(),
                 Value<String> matchKey = const Value.absent(),
@@ -2440,6 +2582,8 @@ class $$TracksTableTableManager
                 grouping: grouping,
                 work: work,
                 durationMs: durationMs,
+                bitrateKbps: bitrateKbps,
+                format: format,
                 hasArtwork: hasArtwork,
                 coverArtId: coverArtId,
                 matchKey: matchKey,

@@ -129,5 +129,7 @@ Map<String, dynamic> navidromeSong(
   'track': track,
   'discNumber': 0,
   'size': 1000,
+  'suffix': 'mp3',
+  'bitRate': 320,
   'coverArt': ?coverArt,
 };

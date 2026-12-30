@@ -44,7 +44,11 @@ dans `flutter_launcher_icons.yaml`. Après génération, annuler la modification
 que l'outil fait à tort dans `ios/Runner.xcodeproj/project.pbxproj`
 (`ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS` doit rester à
 `YES`). L'icône de notification Android `drawable-*/ic_stat_sonerezh.png`
-(silhouette blanche) est produite à part depuis le SVG.
+(silhouette blanche) est produite à part depuis le SVG. Écran de démarrage
+iOS (`ios/Runner/Assets.xcassets/LaunchImage.imageset`) : symbole de
+`sonerezh_foreground.png` réduit à 160/320/480 px (`sips -z`) sur le fond
+`#08275e` de `LaunchScreen.storyboard`, comme l'écran Android 12+ (icône
+adaptative sur `ic_launcher_background`).
 
 Relancer `build_runner` après toute modification des tables ou de
 `@DriftDatabase` dans `lib/src/catalog/catalog_database.dart` ; le fichier
@@ -62,7 +66,7 @@ Android Auto et CarPlay ne lisent que ce catalogue.
 - `catalog/` : base drift. Table `tracks` (identifiée par `source` +
   `sourceId`) et tables de liaison `track_genres` et `track_composers` (tags
   multivalués). Un tag absent est stocké `unknownTagValue` (chaîne vide),
-  affiché « Genre inconnu », « Compositeur inconnu », « Artiste inconnu ».
+  affiché « Genre inconnu », « Compositeur inconnu », « Interprète inconnu ».
   Navigation sur le modèle du navigateur en colonnes de Musique/iTunes :
   `genres()` → `composers(genre:)` → `artists(genre:, composer:)` →
   `albums(…, artist:)` → `tracksFor(BrowseFilter)`. Chaque paramètre `null`
@@ -79,7 +83,18 @@ Android Auto et CarPlay ne lisent que ce catalogue.
 - `navidrome/` : `SubsonicClient` (authentification **par clé d'API seule**,
   extension OpenSubsonic `apiKeyAuthentication` : jamais de `u`, de mot de
   passe ni de jeton `t`/`s` ; HTTPS obligatoire ; la clé ne doit apparaître
-  dans aucun journal ni message), `NavidromeSync` (pages `getAlbumList2` pour
+  dans aucun journal ni message), `NavidromeAccount` (écran de connexion :
+  serveur, identifiant, mot de passe, échangés **une fois** contre une clé
+  par l'API native de Navidrome 0.65 : `POST /auth/login` → jeton, clé
+  `nds_` + 22 caractères tirée sur l'appareil, `POST /api/player` avec
+  `X-ND-Authorization: Bearer` → lecteur « Sonerezh (iPhone) » portant la
+  clé ; vérifiée par `ping`, lecteur supprimé si elle est refusée ; mot de
+  passe jamais conservé ; une clé existante reste acceptée ; clé refusée
+  pendant une synchronisation → `keyRejected`, reconnexion proposée ; à la
+  première exécution (`app.installed` absent des préférences) sans morceau
+  Navidrome au catalogue, la clé trouvée vient d'une installation
+  précédente, car le trousseau iOS survit à la suppression de l'appli, et
+  est oubliée), `NavidromeSync` (pages `getAlbumList2` pour
   le drapeau de compilation, puis `search3` vide pour les morceaux ;
   métadonnées OpenSubsonic, valeurs « [Unknown …] » de Navidrome traitées
   comme absentes, `track`/`discNumber` à 0 = absents), `NavidromeController`
@@ -100,7 +115,7 @@ Android Auto et CarPlay ne lisent que ce catalogue.
 - `car/media_library.dart` : arborescence d'Android Auto servie par le
   `MediaBrowserService` d'`audio_service` (`getChildren`, `playFromMediaId`,
   `search`, `playFromSearch` de `SonerezhAudioHandler`). Racine : onglets
-  Genres, Compositeurs, Artistes, qui entrent dans la chaîne du navigateur ;
+  Genres, Compositeurs, Interprètes, qui entrent dans la chaîne du navigateur ;
   identifiants de nœud = URI relatives (`albums?g=…&c=…&a=n:…`). Toucher un
   morceau joue sa sélection à partir de lui. Pochettes servies au système
   par `ArtworkProvider.kt` (`content://io.archoad.sonerezh.artwork/<clé>.img`,
@@ -114,7 +129,7 @@ Android Auto et CarPlay ne lisent que ce catalogue.
   io.archoad.sonerezh/com.ryanheise.audioservice.AudioService`.
 - CarPlay (`ios/Runner/CarPlay.swift` + `car/carplay_bridge.dart`) : scène
   `CPTemplateApplicationScene` déclarée dans `Info.plist`, onglets
-  `CPTabBarTemplate` (Genres, Compositeurs ; pas d'Artistes) →
+  `CPTabBarTemplate` (Genres, Compositeurs ; pas d'Interprètes) →
   `CPListTemplate`, contenu demandé par le canal `io.archoad.sonerezh/carplay`
   (méthode `sections` ; Swift attend `ready` de Dart) à une `MediaLibrary`
   `withArtists: false` : compositeur → albums, une section par album
@@ -135,8 +150,13 @@ Android Auto et CarPlay ne lisent que ce catalogue.
   Apple) : la signature automatique ne sait pas l'inclure, donc les
   compilations iPhone (`[sdk=iphoneos*]`) sont signées à la main avec le
   profil de développement « Sonerezh CarPlay Dev » (expire le 29 décembre
-  2027) ; le simulateur reste en signature automatique. L'App Store
-  demandera un profil de distribution portant le même droit. Test sans
+  2027) ; le simulateur reste en signature automatique. App Store :
+  `flutter build ipa --export-options-plist=ios/ExportOptions.plist`
+  re-signe l'archive avec « Apple Distribution » et le profil « Sonerezh App
+  Store » (même droit, expire le 3 septembre 2027 avec le certificat) ;
+  `ITSAppUsesNonExemptEncryption` à faux dans `Info.plist` et manifeste
+  `Runner/PrivacyInfo.xcprivacy` (dates de fichiers C617.1, préférences
+  CA92.1). Test sans
   voiture : Simulator → I/O → External Displays → CarPlay.
 - `util/natural_sort.dart` : `compareNatural`, tri sans casse ni accents, avec
   les nombres comparés par leur valeur. Tous les tris d'affichage passent par
@@ -150,8 +170,43 @@ Android Auto et CarPlay ne lisent que ce catalogue.
   l'`InheritedWidget` `AppScope` et écoutés avec `ListenableBuilder`.
 - `ui/` : `library_page.dart` (états accueil / accès refusé / bibliothèque
   vide, puis `phone/` sous 700 px de large, sinon `desktop/` en colonnes) ;
-  `track_groups.dart` pour le regroupement par album commun aux deux ; `strings.dart` regroupe tous les textes français (à traduire
+  `track_groups.dart` pour le regroupement par album commun aux deux ;
+  pages Genres, Compositeurs, Interprètes et Albums du téléphone (`phone/browse_page.dart`,
+  commune) : liste ou cartes, tri, lecture d'une entrée (préférences
+  `genres.cards`, `genres.descending`, idem `composers.`,
+  `artists.` et `albums.`), icônes dessinées
+  en code d'après les mots du genre, buste pour les compositeurs, chef
+  d'orchestre pour les interprètes, disques pour les compilations
+  (`widgets/genre_icon.dart`), pochette pour les albums ; recherche limitée à
+  la page ouverte (`phone/search_page.dart` : son niveau et les suivants, dans
+  sa sélection `BrowseFilter` ; un résultat ouvert change la sélection du
+  navigateur, `_openSearch` rétablit celle de la page au retour) ; le `Navigator` imbriqué garde ses pages
+  telles que construites : ce qui change doit écouter son contrôleur ;
+  rebond iOS sur Android par `ScrollConfiguration` ;
+  page d'album du téléphone : fond sombre tiré de la couleur dominante de
+  la pochette (`artwork_color.dart`), pochette pleine largeur fondue dans
+  ce fond, dessinée derrière la liste (agrandie et collée en haut quand on
+  tire vers le bas, rebond iOS aussi sur Android),
+  ligne durée · morceaux · téléchargement · lecture, titres défilants
+  (`widgets/marquee_text.dart`), compositeur et format (« MP3 320kbps » :
+  colonnes `format` et `bitrateKbps`, base v5, mesurées sur les frames MP3
+  en local, `suffix` et `bitRate` de Navidrome) ; `strings.dart` regroupe tous les textes français (à traduire
   plus tard) ; pochettes lues à la demande dans les tags (`ArtworkCache`).
+- Thème (`ui/theme.dart`) : beige clair partout, sans variante sombre du
+  système, texte et icônes bleu nuit ; la variante sombre de
+  `sonerezhTheme` ne sert qu'à la page d'album du téléphone.
+  `widgets/page_backdrop.dart` : dessin de la page en surimpression
+  (`emblemOf(BrowseFilter)`, `null` = symbole de Sonerezh), aussi derrière
+  chaque colonne et la liste de l'affichage large.
+  `widgets/play_button.dart` : boutons ronds en dégradé (`RoundButton`) et
+  `PlayTracksButton` avec son `PlayOrder` (`shuffledAlbums` mélange les
+  albums en gardant l'ordre de leurs morceaux, `shuffledTracks` mélange les
+  morceaux). `widgets/queue_sheet.dart` : liste de lecture en cours.
+- Démarrage : `ui/splash_screen.dart` prolonge l'écran natif jusqu'à la fin
+  de l'analyse et de la synchronisation, 10 s au plus (`_startupLimit` dans
+  `main.dart`), puis elles continuent en arrière-plan. Sous iOS,
+  `SceneDelegate` appelle `loadDefaultSplashScreenView()` : avec un moteur
+  partagé, l'écran natif ne reste pas tout seul jusqu'à la première image.
 - macOS sandbox : entitlements `assets.music.read-only` (accès permanent à
   `~/Music`, pas de signet nécessaire) et `files.user-selected.read-only`
   (dossier choisi ailleurs : accès pour la session seulement, signets
@@ -171,11 +226,12 @@ Règles métier codées dans le catalogue :
   aussi en local est masqué partout (clause de `_where`) : la copie locale
   l'emporte.
 
-- Artiste = **interprète** = artiste de l'album (TPE2), à défaut TPE1 (colonne
+- L'interface dit « Interprète », jamais « Artiste » (le code garde
+  `artist`). Interprète = artiste de l'album (TPE2), à défaut TPE1 (colonne
   `browseArtist`). Dans la bibliothèque de l'utilisateur, TPE1 contient le
   compositeur.
 - Album = titre (TALB) + artiste. Compilation (TCMP = 1) = titre seul ; elle
-  apparaît sous l'entrée `CompilationsArtist` en tête de la colonne Artistes,
+  apparaît sous l'entrée `CompilationsArtist` en tête de la colonne Interprètes,
   mais ses compositeurs figurent normalement dans la colonne Compositeurs.
 - Ordre des pistes : TPOS, TRCK, puis ordre naturel du titre. La bibliothèque
   de l'utilisateur n'a **aucun** TRCK/TPOS : l'ordre repose sur les titres

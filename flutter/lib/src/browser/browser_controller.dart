@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../catalog/catalog_database.dart';
 
-/// État du navigateur en colonnes Genres → Compositeurs → Artistes → Albums.
+/// État du navigateur en colonnes Genres → Compositeurs → Interprètes → Albums.
 ///
 /// Choisir une entrée remet les colonnes suivantes sur « Tous ».
 class BrowserController extends ChangeNotifier {
@@ -32,6 +32,12 @@ class BrowserController extends ChangeNotifier {
   String? get composer => _composer;
   ArtistFacet? get artist => _artist;
   String? get albumKey => _albumKey;
+  BrowseFilter get selection => BrowseFilter(
+    genre: _genre,
+    composer: _composer,
+    artist: _artist,
+    albumKey: _albumKey,
+  );
 
   /// Recharge toutes les colonnes en conservant les sélections encore valides
   /// (après une analyse).
@@ -50,6 +56,15 @@ class BrowserController extends ChangeNotifier {
     _artist = null;
     _albumKey = null;
     return _load(2);
+  }
+
+  /// Toute la sélection d'un coup, sans état intermédiaire affiché.
+  Future<void> select(BrowseFilter filter) {
+    _genre = filter.genre;
+    _composer = filter.composer;
+    _artist = filter.artist;
+    _albumKey = filter.albumKey;
+    return _load(1);
   }
 
   Future<void> selectArtist(ArtistFacet? artist) {

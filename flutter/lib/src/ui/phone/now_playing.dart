@@ -5,7 +5,10 @@ import '../app_scope.dart';
 import '../strings.dart';
 import '../theme.dart';
 import '../widgets/artwork_image.dart';
+import '../widgets/page_backdrop.dart';
+import '../widgets/play_button.dart';
 import '../widgets/progress_bar.dart';
+import '../widgets/queue_sheet.dart';
 
 /// Mini-lecteur en bas de l'écran ; un toucher ouvre le lecteur plein écran.
 class MiniPlayer extends StatelessWidget {
@@ -28,8 +31,11 @@ class MiniPlayer extends StatelessWidget {
               context: context,
               isScrollControlled: true,
               useSafeArea: true,
-              showDragHandle: true,
-              builder: (_) => const NowPlayingSheet(),
+              clipBehavior: Clip.antiAlias,
+              builder: (_) => const FractionallySizedBox(
+                heightFactor: 0.94,
+                child: PageBackdrop(child: NowPlayingSheet()),
+              ),
             ),
             child: SafeArea(
               top: false,
@@ -67,13 +73,8 @@ class MiniPlayer extends StatelessWidget {
                         ],
                       ),
                     ),
-                    IconButton(
-                      iconSize: 30,
-                      icon: Icon(
-                        app.player.playing ? Icons.pause : Icons.play_arrow,
-                      ),
-                      onPressed: app.player.togglePlay,
-                    ),
+                    const PlayPauseButton(size: 42),
+                    const SizedBox(width: 4),
                     IconButton(
                       icon: const Icon(Icons.skip_next),
                       onPressed: app.player.hasNext ? app.player.next : null,
@@ -109,7 +110,7 @@ class NowPlayingSheet extends StatelessWidget {
           380.0,
         );
         return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
+          padding: const EdgeInsets.fromLTRB(24, 28, 24, 32),
           child: Column(
             children: [
               ArtworkImage(artworkRef: artworkRefOf(row), size: size),
@@ -148,15 +149,7 @@ class NowPlayingSheet extends StatelessWidget {
                     onPressed: app.player.previous,
                   ),
                   const SizedBox(width: 16),
-                  IconButton(
-                    iconSize: 72,
-                    icon: Icon(
-                      app.player.playing
-                          ? Icons.pause_circle_filled
-                          : Icons.play_circle_filled,
-                    ),
-                    onPressed: app.player.togglePlay,
-                  ),
+                  const PlayPauseButton(size: 72),
                   const SizedBox(width: 16),
                   IconButton(
                     iconSize: 40,
@@ -164,6 +157,12 @@ class NowPlayingSheet extends StatelessWidget {
                     onPressed: app.player.hasNext ? app.player.next : null,
                   ),
                 ],
+              ),
+              const SizedBox(height: 12),
+              TextButton.icon(
+                onPressed: () => showQueue(context),
+                icon: const Icon(Icons.queue_music),
+                label: const Text(S.queue),
               ),
               if (app.player.error != null)
                 Text(

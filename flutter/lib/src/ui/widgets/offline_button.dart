@@ -7,12 +7,21 @@ import '../strings.dart';
 /// Téléchargement d'un album (ou d'une liste de morceaux) pour l'écoute hors
 /// ligne. Rien n'est affiché si aucun morceau ne vient de Navidrome.
 class OfflineButton extends StatelessWidget {
-  const OfflineButton({super.key, required this.tracks, this.compact = false});
+  const OfflineButton({
+    super.key,
+    required this.tracks,
+    this.compact = false,
+    this.confirmRemoval = false,
+  });
 
   final List<TrackItem> tracks;
 
-  /// Icône seule (liste de l'ordinateur) plutôt qu'un bouton avec texte.
+  /// Icône seule plutôt qu'un bouton avec texte.
   final bool compact;
+
+  /// En mode [compact], demande confirmation avant de supprimer les
+  /// téléchargements (écran tactile : toucher l'icône par mégarde).
+  final bool confirmRemoval;
 
   @override
   Widget build(BuildContext context) {
@@ -63,7 +72,9 @@ class OfflineButton extends StatelessWidget {
             return IconButton(
               tooltip: '${S.downloaded} · ${S.removeDownload}',
               icon: Icon(Icons.download_done, color: theme.colorScheme.primary),
-              onPressed: remove,
+              onPressed: confirmRemoval
+                  ? () => _confirmRemove(context, remove)
+                  : remove,
             );
           }
           return TextButton.icon(

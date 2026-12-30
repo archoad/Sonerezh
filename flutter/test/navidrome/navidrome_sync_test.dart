@@ -36,6 +36,8 @@ void main() {
     expect(tags.albumArtist, isNull);
     expect(tags.trackNumber, isNull);
     expect(tags.durationMs, 120000);
+    expect(tags.format, 'mp3');
+    expect(tags.bitrateKbps, 320);
     expect(tags.hasArtwork, isTrue);
   });
 
@@ -155,6 +157,57 @@ void main() {
       expect(navidrome.connected, isFalse);
       expect(await db.sourceIds(TrackSource.navidrome), isEmpty);
     });
+
+    test(
+      'clé refusée pendant la synchronisation : reconnexion demandée',
+      () async {
+        store.saved = SubsonicCredentials(
+          server: Uri.parse('https://music.example.org'),
+          apiKey: 'cle-supprimee',
+        );
+        expect(navidrome.loaded, isFalse);
+        await navidrome.load();
+        expect(navidrome.loaded, isTrue);
+        await navidrome.sync();
+        expect(navidrome.connected, isTrue);
+        expect(navidrome.keyRejected, isTrue);
+
+        expect(
+          await navidrome.connect('music.example.org', 'cle-valide'),
+          isTrue,
+        );
+        expect(navidrome.keyRejected, isFalse);
+        await navidrome.sync();
+      },
+    );
+
+    test(
+      'première exécution : clé d’une installation précédente oubliée',
+      () async {
+        store.saved = SubsonicCredentials(
+          server: Uri.parse('https://music.example.org'),
+          apiKey: 'cle-valide',
+        );
+        await navidrome.load(freshInstall: true);
+        expect(navidrome.connected, isFalse);
+        expect(store.saved, isNull);
+      },
+    );
+
+    test(
+      'première exécution avec un catalogue Navidrome : clé gardée',
+      () async {
+        store.saved = SubsonicCredentials(
+          server: Uri.parse('https://music.example.org'),
+          apiKey: 'cle-valide',
+        );
+        await navidrome.load();
+        await navidrome.sync();
+        await navidrome.load(freshInstall: true);
+        expect(navidrome.connected, isTrue);
+        expect(store.saved, isNotNull);
+      },
+    );
 
     test('identifiants mémorisés rechargés au démarrage', () async {
       store.saved = SubsonicCredentials(

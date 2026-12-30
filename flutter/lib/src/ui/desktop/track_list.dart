@@ -7,6 +7,9 @@ import '../theme.dart';
 import '../track_groups.dart';
 import '../widgets/artwork_image.dart';
 import '../widgets/offline_button.dart';
+import '../widgets/page_backdrop.dart';
+import '../widgets/play_button.dart';
+import '../widgets/sonerezh_logo.dart';
 
 /// Morceaux de la sélection, groupés par album. Un clic sélectionne, un
 /// double-clic lance la lecture de la liste à partir du morceau.
@@ -41,33 +44,43 @@ class _TrackListState extends State<TrackList> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (app.browser.albumKey == null) ...[
+              _SelectionBar(tracks: tracks),
+              const Divider(),
+            ],
             const _Header(),
             const Divider(),
             Expanded(
-              child: ListView.builder(
-                itemCount: entries.length,
-                itemBuilder: (context, i) {
-                  final entry = entries[i];
-                  if (entry.isAlbum) {
-                    return _AlbumHeader(
-                      tracks: tracks,
-                      first: entry.index,
-                      count: entry.count,
-                      artworkRef: artworkRefOf(tracks[entry.artworkIndex].row),
+              child: PageBackdrop(
+                emblem: emblemOf(app.browser.selection),
+                child: ListView.builder(
+                  padding: EdgeInsets.zero,
+                  itemCount: entries.length,
+                  itemBuilder: (context, i) {
+                    final entry = entries[i];
+                    if (entry.isAlbum) {
+                      return _AlbumHeader(
+                        tracks: tracks,
+                        first: entry.index,
+                        count: entry.count,
+                        artworkRef: artworkRefOf(
+                          tracks[entry.artworkIndex].row,
+                        ),
+                      );
+                    }
+                    final item = tracks[entry.index];
+                    return _TrackRow(
+                      item: item,
+                      playing: item.row.id == playingId,
+                      selected: item.row.id == _selectedId,
+                      onTap: () => setState(() => _selectedId = item.row.id),
+                      onDoubleTap: () {
+                        setState(() => _selectedId = item.row.id);
+                        app.player.playQueue(tracks, entry.index);
+                      },
                     );
-                  }
-                  final item = tracks[entry.index];
-                  return _TrackRow(
-                    item: item,
-                    playing: item.row.id == playingId,
-                    selected: item.row.id == _selectedId,
-                    onTap: () => setState(() => _selectedId = item.row.id),
-                    onDoubleTap: () {
-                      setState(() => _selectedId = item.row.id);
-                      app.player.playQueue(tracks, entry.index);
-                    },
-                  );
-                },
+                  },
+                ),
               ),
             ),
           ],
@@ -81,6 +94,58 @@ const _titleFlex = 5;
 const _composerFlex = 3;
 const _leading = 44.0;
 const _durationWidth = 64.0;
+
+/// Lecture de toute la sélection, albums dans l'ordre ou mélangés.
+class _SelectionBar extends StatelessWidget {
+  const _SelectionBar({required this.tracks});
+
+  final List<TrackItem> tracks;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final browser = AppScope.of(context).browser;
+    final selection = browser.selection;
+    return Container(
+      height: 52,
+      color: theme.panel,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Row(
+        children: [
+          SizedBox.square(
+            dimension: 34,
+            child: FittedBox(
+              child: emblemOf(selection) ?? const SonerezhLogo(size: 52),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              '${S.selection(selection)} · '
+              '${S.albumCount(browser.albums.length)}, '
+              '${S.albumSummary(tracks.length, totalDurationMs(tracks, 0, tracks.length))}',
+              style: theme.textTheme.titleSmall,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          PlayTracksButton(
+            tooltip: S.shuffleSelection,
+            load: (_) async => tracks,
+            order: PlayOrder.shuffledAlbums,
+            size: 38,
+          ),
+          const SizedBox(width: 10),
+          PlayTracksButton(
+            tooltip: S.playSelection,
+            load: (_) async => tracks,
+            size: 38,
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class _Header extends StatelessWidget {
   const _Header();
@@ -174,6 +239,19 @@ class _AlbumHeader extends StatelessWidget {
           OfflineButton(
             tracks: tracks.sublist(first, first + count),
             compact: true,
+          ),
+          const SizedBox(width: 8),
+          PlayTracksButton(
+            tooltip: S.shuffleTracks(S.album(row.album)),
+            load: (_) async => tracks.sublist(first, first + count),
+            order: PlayOrder.shuffledTracks,
+            size: 38,
+          ),
+          const SizedBox(width: 10),
+          PlayTracksButton(
+            tooltip: S.playItem(S.album(row.album)),
+            load: (_) async => tracks.sublist(first, first + count),
+            size: 38,
           ),
         ],
       ),

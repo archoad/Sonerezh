@@ -55,9 +55,15 @@ class PlayerController extends ChangeNotifier {
   /// Dernière erreur de lecture, à afficher.
   String? get error => _error;
 
-  TrackItem? get current {
+  /// Place du morceau en cours dans [queue].
+  int? get currentIndex {
     final index = _player.currentIndex;
-    return index == null || index >= _queue.length ? null : _queue[index];
+    return index == null || index >= _queue.length ? null : index;
+  }
+
+  TrackItem? get current {
+    final index = currentIndex;
+    return index == null ? null : _queue[index];
   }
 
   /// Joue [items] à partir de [start] : la file devient la liste affichée,
@@ -88,6 +94,12 @@ class PlayerController extends ChangeNotifier {
     } on PlayerInterruptedException {
       // Une autre file a été demandée entre-temps.
     }
+  }
+
+  /// Passe au morceau [index] de la file et le joue.
+  Future<void> jumpTo(int index) async {
+    await handler.skipToQueueItem(index);
+    unawaited(handler.play());
   }
 
   Future<void> togglePlay() => playing ? handler.pause() : handler.play();

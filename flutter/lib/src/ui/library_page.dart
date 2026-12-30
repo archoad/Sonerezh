@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../library/library_controller.dart';
 import '../library/library_location.dart';
+import '../navidrome/navidrome_controller.dart';
 import 'app_scope.dart';
 import 'desktop/browser_columns.dart';
 import 'desktop/player_bar.dart';
@@ -14,6 +15,7 @@ import 'navidrome_page.dart';
 import 'phone/phone_library.dart';
 import 'strings.dart';
 import 'theme.dart';
+import 'widgets/page_backdrop.dart';
 import 'widgets/sonerezh_logo.dart';
 
 /// Largeur à partir de laquelle on passe au navigateur en colonnes
@@ -52,63 +54,92 @@ class _LibraryPageState extends State<LibraryPage> {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    return Scaffold(
-      body: CallbackShortcuts(
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.space): () {
-            if (app.player.current != null) app.player.togglePlay();
-          },
-        },
-        child: Focus(
-          autofocus: true,
-          child: ListenableBuilder(
-            listenable: Listenable.merge([
-              app.library,
-              app.browser,
-              app.navidrome,
-              app.offline,
-            ]),
-            builder: (context, _) {
-              final library = app.library;
-              final navidrome = app.navidrome;
-              // Avec Navidrome, la bibliothèque locale devient facultative.
-              if (!navidrome.connected) {
-                if (library.access != AccessStatus.granted) {
-                  return _AccessDenied(library: library);
-                }
-                if (library.root == null || library.rootUnreadable) {
-                  return _Welcome(library: library);
-                }
-              }
-              final empty =
-                  app.browser.genres.isEmpty &&
-                  !library.scanning &&
-                  !navidrome.syncing &&
-                  (library.lastReport != null || navidrome.connected);
-              return LayoutBuilder(
-                builder: (context, constraints) {
-                  final wide = constraints.maxWidth >= wideLayoutBreakpoint;
-                  if (empty) return _EmptyLibrary(library: library);
-                  if (!wide) {
-                    return PhoneLibrary(actions: _actions(context, library));
-                  }
-                  return const Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      SafeArea(bottom: false, child: _Toolbar()),
-                      Divider(),
-                      Expanded(flex: 2, child: BrowserColumns()),
-                      Divider(),
-                      Expanded(flex: 3, child: TrackList()),
-                      Divider(),
-                      SafeArea(top: false, child: PlayerBar()),
-                    ],
-                  );
-                },
-              );
+    // Barre d'état sombre sur le beige : la disposition large n'a pas
+    // d'AppBar pour la régler.
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.dark,
+      child: Scaffold(
+        body: CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.space): () {
+              if (app.player.current != null) app.player.togglePlay();
             },
+          },
+          child: Focus(
+            autofocus: true,
+            child: ListenableBuilder(
+              listenable: Listenable.merge([
+                app.library,
+                app.browser,
+                app.navidrome,
+                app.offline,
+              ]),
+              builder: (context, _) {
+                final library = app.library;
+                final navidrome = app.navidrome;
+                // Avec Navidrome, la bibliothèque locale devient facultative.
+                if (!navidrome.connected) {
+                  if (library.access != AccessStatus.granted) {
+                    return _AccessDenied(library: library);
+                  }
+                  if (library.root == null || library.rootUnreadable) {
+                    return _Welcome(library: library);
+                  }
+                }
+                // Clé Navidrome pas encore lue : le catalogue peut encore
+                // se remplir, rien ne permet de dire qu'il est vide.
+                if (!navidrome.loaded && app.browser.genres.isEmpty) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final empty =
+                    app.browser.genres.isEmpty &&
+                    !library.scanning &&
+                    !navidrome.syncing &&
+                    (library.lastReport != null || navidrome.connected);
+                return LayoutBuilder(
+                  builder: (context, constraints) {
+                    final wide = constraints.maxWidth >= wideLayoutBreakpoint;
+                    if (empty) return _EmptyLibrary(library: library);
+                    if (!wide) {
+                      return const PhoneLibrary(actions: [_PhoneActions()]);
+                    }
+                    return const Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SafeArea(bottom: false, child: _Toolbar()),
+                        Divider(),
+                        Expanded(child: BrowserColumns()),
+                        Divider(),
+                        Expanded(child: TrackList()),
+                        Divider(),
+                        SafeArea(top: false, child: PlayerBar()),
+                      ],
+                    );
+                  },
+                );
+              },
+            ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Actions de la première page du téléphone. Le navigateur garde cette page
+/// telle qu'il l'a construite : elles suivent donc elles-mêmes l'analyse et
+/// la synchronisation.
+class _PhoneActions extends StatelessWidget {
+  const _PhoneActions();
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    return ListenableBuilder(
+      listenable: Listenable.merge([app.library, app.navidrome, app.offline]),
+      builder: (context, _) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: _actions(context, app.library),
       ),
     );
   }
@@ -139,6 +170,8 @@ List<Widget> _actions(BuildContext context, LibraryController library) => [
     icon: Icon(
       AppScope.of(context).offline.enabled
           ? Icons.cloud_off_outlined
+          : AppScope.of(context).navidrome.keyRejected
+          ? Icons.sync_problem
           : AppScope.of(context).navidrome.connected
           ? Icons.cloud_done_outlined
           : Icons.cloud_outlined,
@@ -166,7 +199,20 @@ class _Toolbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final library = AppScope.of(context).library;
+    final app = AppScope.of(context);
+    // Widget constant : le parent ne le reconstruit pas, il écoute donc
+    // lui-même la fin de l'analyse et de la synchronisation.
+    return ListenableBuilder(
+      listenable: Listenable.merge([app.library, app.navidrome, app.offline]),
+      builder: (context, _) => _build(context, app.library, app.navidrome),
+    );
+  }
+
+  Widget _build(
+    BuildContext context,
+    LibraryController library,
+    NavidromeController navidrome,
+  ) {
     final theme = Theme.of(context);
     final failures = library.lastReport?.failures.length ?? 0;
     return Container(
@@ -196,6 +242,11 @@ class _Toolbar extends StatelessWidget {
           ),
           if (library.scanning) ...[
             Text(S.scanning(library.scanned), style: theme.textTheme.bodySmall),
+          ] else if (navidrome.syncing) ...[
+            Text(
+              S.navidromeSyncing(navidrome.synced),
+              style: theme.textTheme.bodySmall,
+            ),
           ] else if (failures > 0)
             Text(
               S.scanFailures(failures),
@@ -231,36 +282,38 @@ class _Message extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return SafeArea(
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (logo)
-                  const SonerezhLogo(size: 96)
-                else
-                  Icon(icon, size: 56, color: theme.colorScheme.primary),
-                const SizedBox(height: 16),
-                Text(
-                  title,
-                  style: theme.textTheme.headlineSmall,
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  body,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.secondaryText,
+    return PageBackdrop(
+      child: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (logo)
+                    const SonerezhLogo(size: 96)
+                  else
+                    Icon(icon, size: 56, color: theme.colorScheme.primary),
+                  const SizedBox(height: 16),
+                  Text(
+                    title,
+                    style: theme.textTheme.headlineSmall,
+                    textAlign: TextAlign.center,
                   ),
-                ),
-                const SizedBox(height: 24),
-                for (final a in actions) ...[a, const SizedBox(height: 8)],
-              ],
+                  const SizedBox(height: 12),
+                  Text(
+                    body,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.secondaryText,
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  for (final a in actions) ...[a, const SizedBox(height: 8)],
+                ],
+              ),
             ),
           ),
         ),
@@ -302,11 +355,14 @@ class _NavidromeButton extends StatelessWidget {
   const _NavidromeButton();
 
   @override
-  Widget build(BuildContext context) => TextButton.icon(
-    onPressed: () => showNavidromePage(context),
-    icon: const Icon(Icons.cloud_outlined),
-    label: const Text(S.useNavidrome),
-  );
+  Widget build(BuildContext context) {
+    final rejected = AppScope.of(context).navidrome.keyRejected;
+    return TextButton.icon(
+      onPressed: () => showNavidromePage(context),
+      icon: Icon(rejected ? Icons.sync_problem : Icons.cloud_outlined),
+      label: Text(rejected ? S.navidromeReconnect : S.useNavidrome),
+    );
+  }
 }
 
 class _AccessDenied extends StatelessWidget {
@@ -339,10 +395,13 @@ class _EmptyLibrary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final navidrome = AppScope.of(context).navidrome;
     return _Message(
       icon: Icons.music_off_outlined,
       title: S.emptyLibraryTitle,
-      body: AppScope.of(context).offline.enabled
+      body: navidrome.keyRejected
+          ? S.navidromeKeyRejected
+          : AppScope.of(context).offline.enabled
           ? S.emptyOffline
           : Platform.isIOS
           ? S.emptyIos
@@ -358,7 +417,8 @@ class _EmptyLibrary extends StatelessWidget {
             onPressed: () => _chooseFolder(library),
             child: const Text(S.chooseFolder),
           ),
-        if (!AppScope.of(context).navidrome.connected ||
+        if (!navidrome.connected ||
+            navidrome.keyRejected ||
             AppScope.of(context).offline.enabled)
           const _NavidromeButton(),
       ],

@@ -6,13 +6,13 @@ abstract final class S {
 
   static const genres = 'Genres';
   static const composers = 'Compositeurs';
-  static const artists = 'Artistes';
+  static const artists = 'Interprètes';
   static const albums = 'Albums';
   static const compilations = 'Compilations';
 
   static const unknownGenre = 'Genre inconnu';
   static const unknownComposer = 'Compositeur inconnu';
-  static const unknownArtist = 'Artiste inconnu';
+  static const unknownArtist = 'Interprète inconnu';
   static const unknownAlbum = 'Album inconnu';
   static const untitled = 'Sans titre';
 
@@ -21,19 +21,32 @@ abstract final class S {
   static const navidrome = 'Navidrome';
   static const useNavidrome = 'Se connecter à Navidrome';
   static const navidromeIntro =
-      'Sonerezh se connecte à Navidrome avec une clé d’API, révocable à tout '
-      'moment : ton mot de passe n’est ni demandé ni conservé. Crée une clé '
-      'pour cet appareil dans l’interface web de Navidrome, puis colle-la '
-      'ci-dessous.';
+      'Indique l’adresse de ton serveur Navidrome, ton identifiant et ton mot '
+      'de passe. Sonerezh s’en sert une seule fois pour créer une clé d’API '
+      'propre à cet appareil ; ton mot de passe n’est pas conservé.';
+  static const navidromeApiKeyIntro =
+      'Colle une clé d’API créée dans l’interface web de Navidrome '
+      '(menu Lecteurs).';
   static const navidromeServer = 'Serveur';
+  static const navidromeServerHint = 'https://music.example.com';
+  static const navidromeUsername = 'Identifiant';
+  static const navidromePassword = 'Mot de passe';
   static const navidromeApiKey = 'Clé d’API';
+  static const navidromeUseApiKey = 'J’ai déjà une clé d’API';
+  static const navidromeUsePassword = 'Me connecter avec mon mot de passe';
   static const navidromeConnect = 'Se connecter';
   static const navidromeSync = 'Synchroniser';
   static const navidromeDisconnect = 'Se déconnecter';
   static const navidromeDisconnectTitle = 'Se déconnecter de Navidrome ?';
   static const navidromeDisconnectBody =
       'La clé est effacée de l’appareil et les morceaux du serveur quittent '
-      'la bibliothèque. Les fichiers locaux ne sont pas touchés.';
+      'la bibliothèque. Les fichiers locaux ne sont pas touchés. La clé '
+      'reste valable sur le serveur tant que tu ne supprimes pas le lecteur '
+      'dans Navidrome.';
+  static const navidromeKeyRejected =
+      'Navidrome a refusé la clé d’API de cet appareil (lecteur supprimé ou '
+      'clé révoquée). Reconnecte-toi pour retrouver tes morceaux.';
+  static const navidromeReconnect = 'Se reconnecter';
   static const navidromeNotSynced = 'Pas encore synchronisé';
   static String navidromeSyncing(int count) =>
       'Synchronisation… $count morceaux';
@@ -86,9 +99,54 @@ abstract final class S {
       count == 1 ? '1 fichier illisible' : '$count fichiers illisibles';
   static const nothingPlaying = 'Aucune lecture';
   static const play = 'Lecture';
-  static const allGenresTitle = 'Tous les genres';
+  static const pause = 'Pause';
+  static String playItem(String name) => 'Lire $name';
+  static String shuffleAlbums(String name) =>
+      'Lire $name, albums dans un ordre aléatoire';
+  static String shuffleTracks(String name) =>
+      'Lire $name dans un ordre aléatoire';
+  static const playSelection = 'Lire la sélection';
+  static const shuffleSelection =
+      'Lire la sélection, albums dans un ordre aléatoire';
+  static const queue = 'Liste de lecture';
+  static const close = 'Fermer';
+  static const search = 'Rechercher';
+  static const searchHintGenres = 'Genre, compositeur, interprète…';
+  static const searchHintComposers = 'Compositeur, interprète, album…';
+  static const searchHintArtists = 'Interprète, album, morceau';
+  static const searchHintAlbums = 'Album, morceau';
+
+  /// « Dans Guitare › Bach » ; `null` pour toute la bibliothèque.
+  static String? searchScope(BrowseFilter filter) {
+    final path = _path(filter);
+    return path.isEmpty ? null : 'Dans $path';
+  }
+
+  /// « Guitare › Bach », ou « Toute la bibliothèque ».
+  static String selection(BrowseFilter filter) {
+    final path = _path(filter);
+    return path.isEmpty ? 'Toute la bibliothèque' : path;
+  }
+
+  static String _path(BrowseFilter filter) {
+    final parts = [
+      if (filter.genre case final value?) genre(value),
+      if (filter.composer case final value?) composer(value),
+      if (filter.artist case final value?) artist(value),
+    ];
+    return parts.join(' › ');
+  }
+
+  static const clear = 'Effacer';
+  static const noResults = 'Aucun résultat';
+  static const showAsList = 'Afficher en liste';
+  static const showAsCards = 'Afficher en cartes';
+  static const sort = 'Trier';
+  static const sortAscending = 'Nom, de A à Z';
+  static const sortDescending = 'Nom, de Z à A';
+  static const tracks = 'Morceaux';
   static const allComposersTitle = 'Tous les compositeurs';
-  static const allArtistsTitle = 'Tous les artistes';
+  static const allArtistsTitle = 'Tous les interprètes';
   static const allAlbumsTitle = 'Tous les albums';
   static const accessDeniedTitle = 'Accès à la musique refusé';
   static const accessDeniedBody =
@@ -112,8 +170,9 @@ abstract final class S {
   static String allComposers(int n) =>
       'Tous ($n ${n > 1 ? 'compositeurs' : 'compositeur'})';
   static String allArtists(int n) =>
-      'Tous ($n ${n > 1 ? 'artistes' : 'artiste'})';
+      'Tous ($n ${n > 1 ? 'interprètes' : 'interprète'})';
   static String allAlbums(int n) => 'Tous ($n ${n > 1 ? 'albums' : 'album'})';
+  static String albumCount(int n) => n > 1 ? '$n albums' : '$n album';
   static String trackCount(int n) => n > 1 ? '$n morceaux' : '$n morceau';
 
   /// Durée d'un morceau : « 4:38 », « 1:02:05 ».
@@ -134,6 +193,15 @@ abstract final class S {
     if (minutes < 60) return '$minutes min';
     final m = minutes % 60;
     return m == 0 ? '${minutes ~/ 60} h' : '${minutes ~/ 60} h $m min';
+  }
+
+  /// « MP3 320kbps » ; `null` si ni le format ni le débit ne sont connus.
+  static String? audioFormat(String? format, int? bitrateKbps) {
+    final parts = [
+      if (format != null && format.isNotEmpty) format.toUpperCase(),
+      if (bitrateKbps != null) '${bitrateKbps}kbps',
+    ];
+    return parts.isEmpty ? null : parts.join(' ');
   }
 
   /// « 10 morceaux, 52 min ».

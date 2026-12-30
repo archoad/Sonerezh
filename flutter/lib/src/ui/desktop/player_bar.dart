@@ -5,7 +5,9 @@ import '../app_scope.dart';
 import '../strings.dart';
 import '../theme.dart';
 import '../widgets/artwork_image.dart';
+import '../widgets/play_button.dart';
 import '../widgets/progress_bar.dart';
+import '../widgets/queue_sheet.dart';
 
 /// Barre de lecture : morceau en cours, commandes, progression.
 class PlayerBar extends StatelessWidget {
@@ -82,15 +84,9 @@ class PlayerBar extends StatelessWidget {
                           icon: const Icon(Icons.skip_previous),
                           onPressed: current == null ? null : player.previous,
                         ),
-                        IconButton(
-                          iconSize: 34,
-                          icon: Icon(
-                            player.playing
-                                ? Icons.pause_circle_filled
-                                : Icons.play_circle_filled,
-                          ),
-                          onPressed: current == null ? null : player.togglePlay,
-                        ),
+                        const SizedBox(width: 6),
+                        const PlayPauseButton(size: 38),
+                        const SizedBox(width: 6),
                         IconButton(
                           icon: const Icon(Icons.skip_next),
                           onPressed: player.hasNext ? player.next : null,
@@ -101,7 +97,18 @@ class PlayerBar extends StatelessWidget {
                   ],
                 ),
               ),
-              const Spacer(),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: IconButton(
+                    tooltip: S.queue,
+                    icon: const Icon(Icons.queue_music),
+                    onPressed: current == null
+                        ? null
+                        : () => showQueue(context),
+                  ),
+                ),
+              ),
             ],
           ),
         );

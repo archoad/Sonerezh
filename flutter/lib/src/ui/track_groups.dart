@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import '../catalog/catalog_database.dart';
 
 /// Entrée d'une liste de morceaux groupée par album : un en-tête d'album, ou
@@ -46,6 +48,21 @@ List<AlbumGroupEntry> groupByAlbum(List<TrackItem> tracks) {
     start = i;
   }
   return entries;
+}
+
+/// Mélange l'ordre des albums d'une liste déjà triée par album ; chaque
+/// album garde l'ordre de ses morceaux.
+List<TrackItem> shuffleAlbums(List<TrackItem> tracks, [Random? random]) {
+  final albums = <List<TrackItem>>[];
+  for (final track in tracks) {
+    if (albums.isEmpty ||
+        albums.last.first.row.albumKey != track.row.albumKey) {
+      albums.add([]);
+    }
+    albums.last.add(track);
+  }
+  albums.shuffle(random);
+  return [for (final album in albums) ...album];
 }
 
 /// Somme des durées connues d'une plage de morceaux ; `null` si aucune.

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../catalog/catalog_database.dart';
+import 'navidrome_account.dart';
 import 'navidrome_sync.dart';
 import 'subsonic_client.dart';
 
@@ -113,15 +114,15 @@ class NavidromeController extends ChangeNotifier {
     required this.catalog,
     required this._store,
     SubsonicClientFactory? clientFactory,
+    NavidromeAccount? account,
     this.onCatalogChanged,
-  }) : _clientFactory = clientFactory ?? SubsonicClient.new;
-
-  /// Serveur proposé à la première connexion.
-  static const defaultServer = 'https://music.archoad.io';
+  }) : _clientFactory = clientFactory ?? SubsonicClient.new,
+       _account = account ?? NavidromeAccount();
 
   final CatalogDatabase catalog;
   final NavidromeStore _store;
   final SubsonicClientFactory _clientFactory;
+  final NavidromeAccount _account;
   final VoidCallback? onCatalogChanged;
 
   /// Supprime des fichiers hors ligne devenus orphelins (morceaux retirés du
@@ -129,6 +130,8 @@ class NavidromeController extends ChangeNotifier {
   Future<void> Function(List<String> files)? removeOfflineFiles;
 
   SubsonicClient? _client;
+  var _loaded = false;
+  var _keyRejected = false;
   var _syncing = false;
   var _connecting = false;
   var _synced = 0;
@@ -138,6 +141,14 @@ class NavidromeController extends ChangeNotifier {
 
   SubsonicClient? get client => _client;
   bool get connected => _client != null;
+
+  /// Vrai une fois le trousseau lu (au démarrage, [connected] vaut faux
+  /// jusque-là).
+  bool get loaded => _loaded;
+
+  /// Le serveur a refusé la clé conservée (lecteur supprimé ou clé
+  /// révoquée dans Navidrome) : il faut se reconnecter.
+  bool get keyRejected => _keyRejected;
   Uri? get server => _client?.credentials.server;
   bool get syncing => _syncing;
   bool get connecting => _connecting;
@@ -148,25 +159,86 @@ class NavidromeController extends ChangeNotifier {
   SyncReport? get lastReport => _lastReport;
   DateTime? get lastSync => _lastSync;
 
-  Future<void> load() async {
-    final credentials = await _store.read();
-    if (credentials != null) _client = _clientFactory(credentials);
-    notifyListeners();
+  /// Lit le serveur et la clé conservés. [freshInstall] : première
+  /// exécution de l'appli ; le trousseau iOS survit à la suppression de
+  /// l'appli, donc une clé trouvée sans aucun morceau Navidrome au catalogue
+  /// vient d'une installation précédente et est oubliée.
+  Future<void> load({bool freshInstall = false}) async {
+    try {
+      if (freshInstall &&
+          (await catalog.sourceIds(TrackSource.navidrome)).isEmpty) {
+        await _store.clear();
+      }
+      final credentials = await _store.read();
+      if (credentials != null) _client = _clientFactory(credentials);
+    } finally {
+      _loaded = true;
+      notifyListeners();
+    }
   }
 
-  /// Vérifie le serveur et la clé, les conserve, puis synchronise. Renvoie
-  /// faux en cas d'échec ([error] dit pourquoi).
-  Future<bool> connect(String server, String apiKey) async {
+  /// Crée une clé d'API pour cet appareil ([deviceName], nom du lecteur
+  /// dans Navidrome) à partir de l'identifiant et du mot de passe, la
+  /// vérifie, puis ne conserve qu'elle. Renvoie faux en cas d'échec
+  /// ([error] dit pourquoi).
+  Future<bool> signIn(
+    String server,
+    String username,
+    String password, {
+    required String deviceName,
+  }) async {
     if (_connecting) return false;
-    final key = apiKey.trim();
-    final Uri uri;
-    try {
-      uri = SubsonicClient.parseServer(server);
-    } on FormatException catch (e) {
-      _error = e.message;
+    final uri = _parseServer(server);
+    if (uri == null) return false;
+    final user = username.trim();
+    if (user.isEmpty || password.isEmpty) {
+      _error = 'Indique ton identifiant et ton mot de passe.';
       notifyListeners();
       return false;
     }
+    _connecting = true;
+    _error = null;
+    notifyListeners();
+    try {
+      final grant = await _account.createApiKey(
+        server: uri,
+        username: user,
+        password: password,
+        deviceName: deviceName,
+      );
+      final client = _clientFactory(
+        SubsonicCredentials(server: uri, apiKey: grant.apiKey),
+      );
+      try {
+        await client.ping();
+      } on SubsonicException catch (e) {
+        client.close();
+        await grant.revoke();
+        _error = e.isAuthError
+            ? 'Ce serveur n’accepte pas les clés d’API '
+                  '(Navidrome 0.65 ou plus récent requis).'
+            : _describe(e);
+        return false;
+      }
+      await _store.write(client.credentials);
+      _adopt(client);
+      return true;
+    } on NavidromeAccountException catch (e) {
+      _error = e.message;
+      return false;
+    } finally {
+      _connecting = false;
+      notifyListeners();
+    }
+  }
+
+  /// Vérifie le serveur et une clé d'API existante, les conserve, puis
+  /// synchronise. Renvoie faux en cas d'échec ([error] dit pourquoi).
+  Future<bool> connect(String server, String apiKey) async {
+    if (_connecting) return false;
+    final key = apiKey.trim();
+    final uri = _parseServer(server);
+    if (uri == null) return false;
     if (key.isEmpty) {
       _error = 'Indique la clé d’API.';
       notifyListeners();
@@ -189,11 +261,26 @@ class NavidromeController extends ChangeNotifier {
       _connecting = false;
       notifyListeners();
     }
+    _adopt(client);
+    return true;
+  }
+
+  Uri? _parseServer(String server) {
+    try {
+      return SubsonicClient.parseServer(server);
+    } on FormatException catch (e) {
+      _error = e.message;
+      notifyListeners();
+      return null;
+    }
+  }
+
+  void _adopt(SubsonicClient client) {
     _client?.close();
     _client = client;
+    _keyRejected = false;
     notifyListeners();
     unawaited(sync());
-    return true;
   }
 
   /// Synchronise le catalogue ; pendant une synchronisation, renvoie celle
@@ -233,6 +320,7 @@ class NavidromeController extends ChangeNotifier {
       _lastSync = DateTime.now();
     } on SubsonicException catch (e) {
       _error = _describe(e);
+      _keyRejected = e.isAuthError;
     } finally {
       _syncing = false;
       notifyListeners();
@@ -249,6 +337,7 @@ class NavidromeController extends ChangeNotifier {
     _lastReport = null;
     _lastSync = null;
     _error = null;
+    _keyRejected = false;
     await catalog.deleteSource(TrackSource.navidrome);
     notifyListeners();
     onCatalogChanged?.call();

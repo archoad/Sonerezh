@@ -29,6 +29,8 @@ class TrackTags {
     this.grouping,
     this.work,
     this.durationMs,
+    this.bitrateKbps,
+    this.format,
     this.hasArtwork = false,
     this.artwork,
   });
@@ -75,29 +77,38 @@ class TrackTags {
   /// TLEN, en millisecondes, rarement présent.
   final int? durationMs;
 
+  /// Débit en kbit/s (moyen si variable), mesuré sur le flux audio.
+  final int? bitrateKbps;
+
+  /// Format du fichier, en minuscules (« mp3 », « flac »…).
+  final String? format;
+
   /// Vrai si une pochette est présente, même quand ses octets ne sont pas lus.
   final bool hasArtwork;
 
   /// Octets de la pochette, seulement si la lecture les a demandés.
   final Artwork? artwork;
 
-  /// Copie avec une durée mesurée sur les frames audio.
-  TrackTags withDuration(int? durationMs) => TrackTags(
-    title: title,
-    artist: artist,
-    albumArtist: albumArtist,
-    album: album,
-    albumSort: albumSort,
-    composers: composers,
-    composerSort: composerSort,
-    genres: genres,
-    compilation: compilation,
-    trackNumber: trackNumber,
-    discNumber: discNumber,
-    grouping: grouping,
-    work: work,
-    durationMs: durationMs,
-    hasArtwork: hasArtwork,
-    artwork: artwork,
-  );
+  /// Copie avec les caractéristiques mesurées sur le flux audio.
+  TrackTags withAudio({int? durationMs, int? bitrateKbps, String? format}) =>
+      TrackTags(
+        title: title,
+        artist: artist,
+        albumArtist: albumArtist,
+        album: album,
+        albumSort: albumSort,
+        composers: composers,
+        composerSort: composerSort,
+        genres: genres,
+        compilation: compilation,
+        trackNumber: trackNumber,
+        discNumber: discNumber,
+        grouping: grouping,
+        work: work,
+        durationMs: durationMs,
+        bitrateKbps: bitrateKbps,
+        format: format,
+        hasArtwork: hasArtwork,
+        artwork: artwork,
+      );
 }

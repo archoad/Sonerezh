@@ -16,4 +16,11 @@ void main() {
     expect(S.albumSummary(10, 52 * 60000), '10 morceaux, 52 min');
     expect(S.albumSummary(1, null), '1 morceau');
   });
+
+  test('format et débit d’un morceau', () {
+    expect(S.audioFormat('mp3', 320), 'MP3 320kbps');
+    expect(S.audioFormat('flac', null), 'FLAC');
+    expect(S.audioFormat(null, 128), '128kbps');
+    expect(S.audioFormat(null, null), isNull);
+  });
 }

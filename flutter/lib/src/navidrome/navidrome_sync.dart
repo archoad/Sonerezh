@@ -121,6 +121,8 @@ class NavidromeSync {
       trackNumber: _positive(song['track']),
       discNumber: _positive(song['discNumber']),
       durationMs: seconds == null ? null : seconds * 1000,
+      bitrateKbps: _positive(song['bitRate']),
+      format: _text(song['suffix'])?.toLowerCase(),
       hasArtwork: _text(song['coverArt']) != null,
     );
   }

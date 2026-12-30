@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -22,6 +23,7 @@ import 'src/player/player_controller.dart';
 import 'src/ui/app_scope.dart';
 import 'src/ui/artwork_cache.dart';
 import 'src/ui/library_page.dart';
+import 'src/ui/splash_screen.dart';
 import 'src/ui/strings.dart';
 import 'src/ui/theme.dart';
 
@@ -60,7 +62,12 @@ Future<void> main() async {
   await library.load();
   // Sous iOS, la clé attend le déverrouillage du téléphone si CarPlay a
   // lancé l'appli avant : le reste démarre sans elle.
-  final navidromeLoaded = navidrome.load().catchError((Object _) {});
+  final preferences = SharedPreferencesAsync();
+  final freshInstall = await preferences.getBool(_installedKey) != true;
+  if (freshInstall) await preferences.setBool(_installedKey, true);
+  final navidromeLoaded = navidrome
+      .load(freshInstall: freshInstall)
+      .catchError((Object _) {});
   await offline.load();
   final locator = TrackLocator(
     library: library,
@@ -116,6 +123,7 @@ Future<void> main() async {
       : null;
   await carPlay?.start();
 
+  final ready = ValueNotifier(false);
   runApp(
     AppScope(
       library: library,
@@ -124,20 +132,37 @@ Future<void> main() async {
       browser: browser,
       player: player,
       artwork: artwork,
-      child: const SonerezhApp(),
+      child: SonerezhApp(ready: ready),
     ),
   );
 
-  // Le catalogue existant s'affiche tout de suite ; l'analyse incrémentale
-  // le met à jour ensuite.
+  // L'écran de démarrage reste affiché pendant la mise à jour, pour que la
+  // bibliothèque apparaisse complète ; au-delà du délai (serveur lent ou
+  // injoignable), le catalogue existant s'affiche et elle continue.
   await browser.refresh();
-  unawaited(library.scan());
-  // En mode hors ligne, aucun appel au serveur.
-  await navidromeLoaded;
-  if (!offline.enabled) unawaited(navidrome.sync());
+  Future<void> syncNavidrome() async {
+    await navidromeLoaded;
+    // En mode hors ligne, aucun appel au serveur.
+    if (!offline.enabled) await navidrome.sync();
+  }
+
+  try {
+    await Future.wait([library.scan(), syncNavidrome()]).timeout(_startupLimit);
+    await browser.refresh();
+  } on TimeoutException {
+    // La mise à jour se termine en arrière-plan.
+  } finally {
+    ready.value = true;
+  }
 }
 
+/// Attente maximale de l'écran de démarrage.
+const _startupLimit = Duration(seconds: 10);
+
 const _storage = MethodChannel('io.archoad.sonerezh/storage');
+
+/// Marque posée à la première exécution (voir `NavidromeController.load`).
+const _installedKey = 'app.installed';
 
 Future<void> _excludeFromBackup(String path) async {
   try {
@@ -148,7 +173,10 @@ Future<void> _excludeFromBackup(String path) async {
 }
 
 class SonerezhApp extends StatelessWidget {
-  const SonerezhApp({super.key});
+  const SonerezhApp({super.key, required this.ready});
+
+  /// Vrai quand la bibliothèque peut s'afficher.
+  final ValueListenable<bool> ready;
 
   @override
   Widget build(BuildContext context) {
@@ -156,8 +184,13 @@ class SonerezhApp extends StatelessWidget {
       title: S.appName,
       debugShowCheckedModeBanner: false,
       theme: sonerezhTheme(Brightness.light),
-      darkTheme: sonerezhTheme(Brightness.dark),
-      home: const LibraryPage(),
+      home: ValueListenableBuilder(
+        valueListenable: ready,
+        builder: (_, ready, _) => AnimatedSwitcher(
+          duration: const Duration(milliseconds: 350),
+          child: ready ? const LibraryPage() : const SplashScreen(),
+        ),
+      ),
     );
   }
 }
