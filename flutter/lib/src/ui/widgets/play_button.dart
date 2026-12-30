@@ -6,7 +6,7 @@ import '../strings.dart';
 import '../theme.dart';
 import '../track_groups.dart';
 
-/// Bouton rond en dégradé de beige, à l'icône bleu nuit.
+/// Bouton rond beige clair, en aplat, à l'icône bleu nuit.
 class RoundButton extends StatelessWidget {
   const RoundButton({
     super.key,
@@ -34,14 +34,7 @@ class RoundButton extends StatelessWidget {
         height: size,
         decoration: const BoxDecoration(
           shape: BoxShape.circle,
-          gradient: playGradient,
-          boxShadow: [
-            BoxShadow(
-              color: Color(0x33000000),
-              blurRadius: 3,
-              offset: Offset(0, 1),
-            ),
-          ],
+          color: playButtonColor,
         ),
         child: IconButton(
           tooltip: tooltip,

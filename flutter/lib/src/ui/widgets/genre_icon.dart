@@ -88,8 +88,6 @@ class GenreIcon extends StatelessWidget {
     : genre = null,
       _glyph = GenreGlyph.compilations;
 
-  static const _lightBlue = Color(0xFF123D86);
-
   final String? genre;
   final GenreGlyph? _glyph;
 
@@ -123,11 +121,7 @@ class GenreIcon extends StatelessWidget {
             borderRadius: BorderRadius.circular(
               math.min(constraints.biggest.shortestSide * 0.225, 20),
             ),
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [_lightBlue, sonerezhBlue],
-            ),
+            color: sonerezhBlue,
           ),
           child: CustomPaint(
             size: Size.infinite,

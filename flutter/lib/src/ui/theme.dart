@@ -6,19 +6,15 @@ const sonerezhGold = Color(0xFFF6CD65);
 
 /// Beiges accordés au bleu nuit et au doré des icônes, du plus clair au plus
 /// foncé.
-const _cream = Color(0xFFFAF4E8);
-const _beige = Color(0xFFF4EBDA);
-const _sand = Color(0xFFEBDFC8);
-const _darkSand = Color(0xFFE6D8BD);
+const _cream = Color(0xFFEADBB9);
+const _beige = Color(0xFFD6C197);
+const _sand = Color(0xFFCAB384);
+const _darkSand = Color(0xFFC6AE7F);
 
-/// Dégradé des boutons de lecture, sous une icône bleu nuit.
-const playGradient = LinearGradient(
-  begin: Alignment.topLeft,
-  end: Alignment.bottomRight,
-  colors: [Color(0xFFF3E5C6), Color(0xFFCDB484)],
-);
+/// Aplat des boutons de lecture, sous une icône bleu nuit.
+const playButtonColor = Color(0xFFF2E5C6);
 
-/// Thème de l'application : beige clair. La variante sombre ne sert qu'à la
+/// Thème de l’application : beige. La variante sombre ne sert qu'à la
 /// page d'album du téléphone, sur la couleur de la pochette.
 ThemeData sonerezhTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
@@ -35,19 +31,19 @@ ThemeData sonerezhTheme(Brightness brightness) {
       : base.copyWith(
           primary: sonerezhBlue,
           onPrimary: _cream,
-          secondaryContainer: const Color(0xFFE3D2AE),
+          secondaryContainer: const Color(0xFFC2A66C),
           onSecondaryContainer: sonerezhBlue,
           surface: _beige,
           onSurface: const Color(0xFF1C2333),
-          onSurfaceVariant: const Color(0xFF5E5442),
+          onSurfaceVariant: const Color(0xFF443A24),
           surfaceTint: Colors.transparent,
           surfaceContainerLowest: _cream,
           surfaceContainerLow: _beige,
           surfaceContainer: _cream,
           surfaceContainerHigh: _cream,
           surfaceContainerHighest: _sand,
-          outline: const Color(0xFF9A8A6B),
-          outlineVariant: const Color(0xFFD5C5A5),
+          outline: const Color(0xFF75643F),
+          outlineVariant: const Color(0xFFAD9566),
         );
   return ThemeData(
     colorScheme: scheme,
@@ -63,7 +59,7 @@ ThemeData sonerezhTheme(Brightness brightness) {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     ),
     dividerTheme: DividerThemeData(
-      color: dark ? Colors.white12 : const Color(0xFFD9CAAC),
+      color: dark ? Colors.white12 : const Color(0xFFB39B6C),
       space: 1,
       thickness: 0.5,
     ),
@@ -72,7 +68,7 @@ ThemeData sonerezhTheme(Brightness brightness) {
       thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5),
       overlayShape: SliderComponentShape.noOverlay,
       activeTrackColor: dark ? Colors.white70 : sonerezhBlue,
-      inactiveTrackColor: dark ? Colors.white24 : const Color(0xFFD5C5A5),
+      inactiveTrackColor: dark ? Colors.white24 : const Color(0xFFAD9566),
       thumbColor: dark ? Colors.white : sonerezhBlue,
     ),
     visualDensity: VisualDensity.compact,
@@ -83,7 +79,7 @@ ThemeData sonerezhTheme(Brightness brightness) {
 extension SonerezhColors on ThemeData {
   bool get _dark => brightness == Brightness.dark;
 
-  Color get secondaryText => _dark ? Colors.white54 : const Color(0xFF6B604C);
+  Color get secondaryText => _dark ? Colors.white54 : const Color(0xFF4A402B);
 
   /// Fond des en-têtes de colonnes et des barres.
   Color get panel => _dark ? const Color(0xFF2A2A2A) : _sand;
@@ -91,7 +87,7 @@ extension SonerezhColors on ThemeData {
   /// Dessin en surimpression sur le fond des pages.
   Color get watermark => _dark ? Colors.white10 : _darkSand;
 
-  Color get selection => sonerezhGold.withValues(alpha: _dark ? 0.2 : 0.45);
+  Color get selection => sonerezhGold.withValues(alpha: _dark ? 0.2 : 0.55);
 
   /// Filet de séparation discret (celui du thème des séparateurs).
   Color get hairline => dividerTheme.color ?? dividerColor;

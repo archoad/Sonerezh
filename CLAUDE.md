@@ -192,13 +192,13 @@ Android Auto et CarPlay ne lisent que ce catalogue.
   colonnes `format` et `bitrateKbps`, base v5, mesurées sur les frames MP3
   en local, `suffix` et `bitRate` de Navidrome) ; `strings.dart` regroupe tous les textes français (à traduire
   plus tard) ; pochettes lues à la demande dans les tags (`ArtworkCache`).
-- Thème (`ui/theme.dart`) : beige clair partout, sans variante sombre du
+- Thème (`ui/theme.dart`) : beige partout, sans variante sombre du
   système, texte et icônes bleu nuit ; la variante sombre de
   `sonerezhTheme` ne sert qu'à la page d'album du téléphone.
   `widgets/page_backdrop.dart` : dessin de la page en surimpression
   (`emblemOf(BrowseFilter)`, `null` = symbole de Sonerezh), aussi derrière
   chaque colonne et la liste de l'affichage large.
-  `widgets/play_button.dart` : boutons ronds en dégradé (`RoundButton`) et
+  `widgets/play_button.dart` : boutons ronds en aplat (`RoundButton`) et
   `PlayTracksButton` avec son `PlayOrder` (`shuffledAlbums` mélange les
   albums en gardant l'ordre de leurs morceaux, `shuffledTracks` mélange les
   morceaux). `widgets/queue_sheet.dart` : liste de lecture en cours.
