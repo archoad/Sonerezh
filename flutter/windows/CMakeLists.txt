@@ -57,6 +57,14 @@ add_subdirectory("runner")
 # them to the application.
 include(flutter/generated_plugins.cmake)
 
+# audio_service_win 0.1.1 inclut <experimental/coroutine>, refusé par
+# MSVC 14.52 (Visual Studio 2026, erreur STL1011) : contournement indiqué
+# par le compilateur, à retirer quand le paquet sera corrigé.
+if(TARGET audio_service_win_plugin)
+  target_compile_definitions(audio_service_win_plugin PRIVATE
+    _SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)
+endif()
+
 
 # === Installation ===
 # Support files are copied into place next to the executable, so that it can

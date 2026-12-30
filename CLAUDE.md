@@ -121,10 +121,13 @@ Android Auto et CarPlay ne lisent que ce catalogue.
   **partagé** créé dans `AppDelegate.swift` (`sharedEngine`), écran du
   téléphone branché dessus par `SceneDelegate.swift` (pas de storyboard de
   scène) : CarPlay peut démarrer l'appli sans son interface. Droit
-  `com.apple.developer.carplay-audio` (`Runner.entitlements`) appliqué
-  seulement au simulateur (`CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]`)
-  tant qu'Apple ne l'a pas accordé au compte ; test : Simulator → I/O →
-  External Displays → CarPlay.
+  `com.apple.developer.carplay-audio` (`Runner.entitlements`, accordé par
+  Apple) : la signature automatique ne sait pas l'inclure, donc les
+  compilations iPhone (`[sdk=iphoneos*]`) sont signées à la main avec le
+  profil de développement « Sonerezh CarPlay Dev » (expire le 29 décembre
+  2027) ; le simulateur reste en signature automatique. L'App Store
+  demandera un profil de distribution portant le même droit. Test sans
+  voiture : Simulator → I/O → External Displays → CarPlay.
 - `util/natural_sort.dart` : `compareNatural`, tri sans casse ni accents, avec
   les nombres comparés par leur valeur. Tous les tris d'affichage passent par
   lui, côté Dart et pas en SQL.
