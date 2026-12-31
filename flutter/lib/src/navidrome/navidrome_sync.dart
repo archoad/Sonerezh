@@ -9,6 +9,17 @@ class SyncReport {
   int removed = 0;
 }
 
+/// Une chute brutale de la bibliothèque doit être confirmée depuis
+/// les réglages, pour ces morceaux précis et cette session uniquement.
+/// Jusqu'à ce nombre de retraits sans copie téléchargée, aucune
+/// confirmation n'est demandée.
+const _confirmationFloor = 10;
+
+class RemovalConfirmation implements Exception {
+  RemovalConfirmation(this.ids);
+  final Set<int> ids;
+}
+
 /// Recopie dans le catalogue les morceaux d'un serveur Navidrome. Les
 /// informations viennent des tags lus par Navidrome (OpenSubsonic), jamais
 /// des noms de fichiers.
@@ -29,6 +40,7 @@ class NavidromeSync {
 
   Future<SyncReport> sync({
     void Function(SyncReport report)? onProgress,
+    Set<int>? confirmedRemovals,
   }) async {
     final report = SyncReport();
 
@@ -38,7 +50,9 @@ class NavidromeSync {
       final page = await client.albums(offset: offset, count: pageSize);
       for (final album in page) {
         final id = album['id'];
-        if (id is! String) continue;
+        // Un album en double (pages décalées par une analyse du serveur
+        // pendant la synchronisation) n'apporte rien : il est ignoré.
+        if (id is! String || albums.containsKey(id)) continue;
         albums[id] = (
           compilation: album['isCompilation'] == true,
           sortName: _text(album['sortName']),
@@ -50,9 +64,10 @@ class NavidromeSync {
 
     final known = await catalog.sourceIds(TrackSource.navidrome);
     final seen = <String>{};
+    final upserts = <TrackUpsert>[];
     for (var offset = 0; ; offset += pageSize) {
       final page = await client.songs(offset: offset, count: pageSize);
-      final upserts = <TrackUpsert>[];
+      client.checkOpen();
       for (final song in page) {
         final id = song['id'];
         if (id is! String || !seen.add(id)) continue;
@@ -65,24 +80,53 @@ class NavidromeSync {
             albumSort: album?.sortName,
           ),
           fileSize: (song['size'] as num?)?.toInt(),
-          modifiedAt: null,
+          modifiedAt: DateTime.tryParse(_text(song['updated']) ?? ''),
           coverArtId: _text(song['coverArt']),
         ));
       }
-      await catalog.upsertTracks(TrackSource.navidrome, upserts);
+
       report.songs = seen.length;
       onProgress?.call(report);
       if (page.length < pageSize) break;
     }
 
-    final gone = [
+    client.checkOpen();
+    final gone = {
       for (final entry in known.entries)
         if (!seen.contains(entry.key)) entry.value,
-    ];
-    final orphans = await catalog.offlineFiles(gone);
+    };
+    // Le serveur n'annonce plus que moins de la moitié des morceaux connus :
+    // panne ou mauvaise configuration probable. Si les retraits sont
+    // nombreux ou touchent des copies téléchargées, ajouts et mises à jour
+    // sont écrits et les retraits attendent une confirmation. Une
+    // réorganisation (identifiants changés, autant d'ajouts que de retraits)
+    // ne déclenche rien.
+    final suspicious =
+        seen.length * 2 < known.length &&
+        (gone.length > _confirmationFloor ||
+            (await catalog.offlineFiles(gone)).isNotEmpty);
+    final confirmed =
+        !suspicious ||
+        (confirmedRemovals != null && confirmedRemovals.containsAll(gone));
+    final removed = confirmed ? gone : const <int>{};
+
+    // Aucun changement avant la dernière page valide. Une annulation
+    // pendant les écritures annule aussi la transaction SQLite.
+    final orphans = await catalog.transaction(() async {
+      final discarded = await catalog.offlineFiles(removed);
+      await catalog.upsertTracks(
+        TrackSource.navidrome,
+        upserts,
+        discarded: discarded,
+        checkActive: client.checkOpen,
+      );
+      await catalog.deleteTracks(removed);
+      client.checkOpen();
+      return discarded;
+    });
     if (orphans.isNotEmpty) await removeOfflineFiles?.call(orphans);
-    await catalog.deleteTracks(gone);
-    report.removed = gone.length;
+    if (!confirmed) throw RemovalConfirmation(gone);
+    report.removed = removed.length;
     return report;
   }
 

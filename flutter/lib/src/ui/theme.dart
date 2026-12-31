@@ -13,8 +13,15 @@ const _sand = Color(0xFFA9A081);
 /// Surimpression des dessins et sélection.
 const _darkSand = Color(0xFFA29774);
 
-/// Aplat des boutons de lecture, sous une icône bleu nuit.
-const playButtonColor = Color(0xFFF2E5C6);
+/// Aplat des boutons de lecture : beige foncé, plus soutenu que les dessins
+/// en surimpression pour rester lisible sur le fond.
+const playButtonColor = Color(0xFF857A5A);
+
+/// Contour des boutons de lecture.
+const playButtonBorder = Color(0xFF615A42);
+
+/// Icône des boutons de lecture : beige du fond.
+const playIconColor = _beige;
 
 /// Thème de l’application : beige. La variante sombre ne sert qu'à la
 /// page d'album du téléphone, sur la couleur de la pochette.
@@ -85,6 +92,10 @@ extension SonerezhColors on ThemeData {
 
   /// Fond des en-têtes de colonnes et des barres.
   Color get panel => _dark ? const Color(0xFF2A2A2A) : _sand;
+
+  /// Bandeau du lecteur (mini-lecteur du téléphone, barre de l'ordinateur) :
+  /// plus clair que le fond, pour que les boutons de lecture s'en détachent.
+  Color get playerBar => _dark ? const Color(0xFF2A2A2A) : _cream;
 
   /// Dessin en surimpression sur le fond des pages.
   Color get watermark => _dark ? Colors.white10 : _darkSand;

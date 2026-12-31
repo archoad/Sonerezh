@@ -239,6 +239,11 @@ class CatalogDatabase extends _$CatalogDatabase {
   /// visibles.
   bool streamingHidden = false;
 
+  /// Une indisponibilité temporaire ne doit ni effacer les métadonnées
+  /// locales, ni masquer une copie distante encore lisible.
+  bool localAvailable = true;
+  Set<int> unavailableLocalIds = const {};
+
   /// Base de l'application, dans le dossier de support de la plateforme : pas
   /// dans Documents, que l'app Fichiers d'iOS montre à l'utilisateur.
   factory CatalogDatabase.open() => CatalogDatabase(
@@ -293,27 +298,38 @@ class CatalogDatabase extends _$CatalogDatabase {
     required TrackTags tags,
     int? fileSize,
     DateTime? modifiedAt,
-  }) => transaction(
-    () => _upsert(source, (
-      sourceId: sourceId,
-      tags: tags,
-      fileSize: fileSize,
-      modifiedAt: modifiedAt,
-      coverArtId: null,
-    )),
-  );
+  }) => transaction(() async {
+    final ids = await _writeBatch(source, [
+      (
+        sourceId: sourceId,
+        tags: tags,
+        fileSize: fileSize,
+        modifiedAt: modifiedAt,
+        coverArtId: null,
+      ),
+    ]);
+    return ids[sourceId]!;
+  });
 
-  /// Écrit un paquet de morceaux dans une seule transaction.
-  Future<void> upsertTracks(TrackSource source, List<TrackUpsert> items) =>
-      transaction(() async {
-        for (final item in items) {
-          await _upsert(source, item);
-        }
-      });
+  /// Chaque lot limite les paramètres SQLite et les échanges avec l'isolate
+  /// de la base. La transaction englobe tous les lots, même en cas d'arrêt.
+  Future<void> upsertTracks(
+    TrackSource source,
+    List<TrackUpsert> items, {
+    List<String>? discarded,
+    void Function()? checkActive,
+  }) => transaction(() async {
+    const size = 250;
+    for (var start = 0; start < items.length; start += size) {
+      checkActive?.call();
+      await _writeBatch(source, items.skip(start).take(size), discarded);
+    }
+    checkActive?.call();
+  });
 
-  Future<int> _upsert(TrackSource source, TrackUpsert item) async {
+  TracksCompanion _trackValues(TrackSource source, TrackUpsert item) {
     final (:sourceId, :tags, :fileSize, :modifiedAt, :coverArtId) = item;
-    final companion = TracksCompanion.insert(
+    return TracksCompanion.insert(
       source: source,
       sourceId: sourceId,
       title: Value(tags.title),
@@ -337,46 +353,110 @@ class CatalogDatabase extends _$CatalogDatabase {
       fileSize: Value(fileSize),
       modifiedAt: Value(modifiedAt),
     );
+  }
+
+  Future<Map<String, int>> _writeBatch(
+    TrackSource source,
+    Iterable<TrackUpsert> items, [
+    List<String>? discarded,
+  ]) async {
+    final byKey = {for (final item in items) item.sourceId: item};
     final existing =
         await (selectOnly(tracks)
-              ..addColumns([tracks.id])
+              ..addColumns([
+                tracks.id,
+                tracks.sourceId,
+                tracks.fileSize,
+                tracks.offlineFile,
+                tracks.modifiedAt,
+              ])
               ..where(
                 tracks.source.equalsValue(source) &
-                    tracks.sourceId.equals(sourceId),
+                    tracks.sourceId.isIn(byKey.keys),
               ))
-            .map((row) => row.read(tracks.id)!)
-            .getSingleOrNull();
-
-    final int id;
-    if (existing == null) {
-      id = await into(tracks).insert(companion);
-    } else {
-      id = existing;
-      await (update(tracks)..where((t) => t.id.equals(id))).write(companion);
-      await (delete(trackGenres)..where((t) => t.trackId.equals(id))).go();
-      await (delete(trackComposers)..where((t) => t.trackId.equals(id))).go();
+            .get();
+    final ids = <String, int>{};
+    final stale = <String>{};
+    for (final row in existing) {
+      final key = row.read(tracks.sourceId)!;
+      ids[key] = row.read(tracks.id)!;
+      final file = row.read(tracks.offlineFile);
+      if (file == null || discarded == null) continue;
+      final item = byKey[key]!;
+      final size = row.read(tracks.fileSize);
+      final date = row.read(tracks.modifiedAt);
+      if ((size != null && item.fileSize != null && size != item.fileSize) ||
+          (date != null &&
+              item.modifiedAt != null &&
+              date.millisecondsSinceEpoch ~/ 1000 !=
+                  item.modifiedAt!.millisecondsSinceEpoch ~/ 1000)) {
+        stale.add(key);
+        discarded.add(file);
+      }
     }
 
-    final genres = tags.genres.isEmpty ? [unknownTagValue] : tags.genres;
-    final composers = tags.composers.isEmpty
-        ? [unknownTagValue]
-        : tags.composers;
     await batch((b) {
-      b.insertAll(trackGenres, [
-        for (final g in genres.toSet())
-          TrackGenresCompanion.insert(trackId: id, genre: g),
-      ]);
-      b.insertAll(trackComposers, [
-        for (final c in composers.toSet())
-          TrackComposersCompanion.insert(
-            trackId: id,
-            composer: c,
-            // TSOC ne vaut que pour un compositeur unique.
-            sortKey: Value(composers.length == 1 ? tags.composerSort : null),
-          ),
-      ]);
+      if (ids.isNotEmpty) {
+        b.deleteWhere(trackGenres, (t) => t.trackId.isIn(ids.values));
+        b.deleteWhere(trackComposers, (t) => t.trackId.isIn(ids.values));
+      }
+      for (final item in byKey.values) {
+        final values = _trackValues(source, item);
+        final id = ids[item.sourceId];
+        if (id == null) {
+          b.insert(tracks, values);
+        } else {
+          b.update(
+            tracks,
+            stale.contains(item.sourceId)
+                ? values.copyWith(offlineFile: const Value(null))
+                : values,
+            where: (t) => t.id.equals(id),
+          );
+        }
+      }
     });
-    return id;
+
+    // SQLite attribue les identifiants des nouvelles lignes.
+    if (ids.length != byKey.length) {
+      final added =
+          await (selectOnly(tracks)
+                ..addColumns([tracks.id, tracks.sourceId])
+                ..where(
+                  tracks.source.equalsValue(source) &
+                      tracks.sourceId.isIn(
+                        byKey.keys.where((key) => !ids.containsKey(key)),
+                      ),
+                ))
+              .get();
+      for (final row in added) {
+        ids[row.read(tracks.sourceId)!] = row.read(tracks.id)!;
+      }
+    }
+    await batch((b) {
+      for (final item in byKey.values) {
+        final id = ids[item.sourceId]!;
+        final tags = item.tags;
+        final genres = tags.genres.isEmpty ? [unknownTagValue] : tags.genres;
+        final composers = tags.composers.isEmpty
+            ? [unknownTagValue]
+            : tags.composers;
+        b.insertAll(trackGenres, [
+          for (final g in genres.toSet())
+            TrackGenresCompanion.insert(trackId: id, genre: g),
+        ]);
+        b.insertAll(trackComposers, [
+          for (final c in composers.toSet())
+            TrackComposersCompanion.insert(
+              trackId: id,
+              composer: c,
+              // TSOC ne vaut que pour un compositeur unique.
+              sortKey: Value(composers.length == 1 ? tags.composerSort : null),
+            ),
+        ]);
+      }
+    });
+    return ids;
   }
 
   /// Fichiers locaux catalogués, indexés par chemin relatif.
@@ -406,6 +486,33 @@ class CatalogDatabase extends _$CatalogDatabase {
       (update(tracks)..where((t) => t.id.equals(trackId))).write(
         TracksCompanion(offlineFile: Value(file)),
       );
+
+  /// Évite de rattacher un transfert ancien à une ligne modifiée ou supprimée.
+  Future<bool> attachDownload(TrackRow row, String name) async {
+    final count =
+        await (update(tracks)..where(
+              (t) =>
+                  t.id.equals(row.id) &
+                  t.offlineFile.isNull() &
+                  (row.fileSize == null
+                      ? t.fileSize.isNull()
+                      : t.fileSize.equals(row.fileSize!)) &
+                  (row.modifiedAt == null
+                      ? t.modifiedAt.isNull()
+                      : t.modifiedAt.equals(row.modifiedAt!)),
+            ))
+            .write(TracksCompanion(offlineFile: Value(name)));
+    return count == 1;
+  }
+
+  Future<void> forgetDownloads(Iterable<String> names) async {
+    final missing = names.toList();
+    for (var i = 0; i < missing.length; i += 500) {
+      await (update(tracks)
+            ..where((t) => t.offlineFile.isIn(missing.skip(i).take(500))))
+          .write(const TracksCompanion(offlineFile: Value(null)));
+    }
+  }
 
   /// Fichiers hors ligne des morceaux [ids] (ou de tous les morceaux).
   Future<List<String>> offlineFiles([Iterable<int>? ids]) async {
@@ -517,7 +624,7 @@ class CatalogDatabase extends _$CatalogDatabase {
         await customSelect(
           'SELECT t.album_key, MIN(t.album) AS album, '
           'MAX(t.compilation) AS compilation, '
-          'MIN(t.album_artist) AS album_artist, MIN(t.album_sort) AS album_sort, '
+          'NULLIF(MIN(t.browse_artist), \'\') AS album_artist, MIN(t.album_sort) AS album_sort, '
           "MIN(CASE WHEN t.has_artwork THEN CASE WHEN t.source = 'local' "
           "THEN 'local:' || t.source_id ELSE 'navidrome:' || t.cover_art_id "
           'END END) AS artwork_ref, '
@@ -556,17 +663,33 @@ class CatalogDatabase extends _$CatalogDatabase {
             r.readNullable<String>('composer_names') ?? unknownTagValue,
           );
         }).get();
-    int albumOrder(TrackRow a, TrackRow b) {
-      final c = compareNatural(
-        a.albumSort ?? a.album ?? '',
-        b.albumSort ?? b.album ?? '',
-      );
-      return c != 0 ? c : a.albumKey.compareTo(b.albumKey);
-    }
+    _sortTracks(items);
+    return items;
+  }
 
-    return items..sort((a, b) {
-      final album = albumOrder(a.row, b.row);
-      return album != 0 ? album : compareTracks(a.row, b.row);
+  /// Une seule clé de tri par album, comme MIN(album_sort) dans albums().
+  /// Un tag TSOA manquant sur une piste ne doit pas scinder l'album.
+  static void _sortTracks(List<TrackItem> items) {
+    final keys = <String, String>{};
+    for (final item in items) {
+      final row = item.row;
+      final sort = row.albumSort;
+      final previous = keys[row.albumKey];
+      if (sort != null && (previous == null || sort.compareTo(previous) < 0)) {
+        keys[row.albumKey] = sort;
+      }
+    }
+    items.sort((a, b) {
+      final x = a.row, y = b.row;
+      if (x.albumKey == y.albumKey) {
+        final order = compareTracks(x, y);
+        return order != 0 ? order : x.id.compareTo(y.id);
+      }
+      final order = compareNatural(
+        keys[x.albumKey] ?? x.album ?? '',
+        keys[y.albumKey] ?? y.album ?? '',
+      );
+      return order != 0 ? order : x.albumKey.compareTo(y.albumKey);
     });
   }
 
@@ -590,8 +713,7 @@ class CatalogDatabase extends _$CatalogDatabase {
           r"t.title LIKE ? ESCAPE '\' OR t.album LIKE ? ESCAPE '\' "
           r"OR t.browse_artist LIKE ? ESCAPE '\' OR EXISTS (SELECT 1 FROM "
           'track_composers c WHERE c.track_id = t.id AND c.composer LIKE ? '
-          r"ESCAPE '\')) "
-          'LIMIT ${limit * 4}',
+          r"ESCAPE '\')) ",
           variables: [...where.variables, like, like, like, like],
           readsFrom: {tracks, trackGenres, trackComposers},
         ).map((r) {
@@ -600,13 +722,7 @@ class CatalogDatabase extends _$CatalogDatabase {
             r.readNullable<String>('composer_names') ?? unknownTagValue,
           );
         }).get();
-    items.sort((a, b) {
-      final album = compareNatural(
-        a.row.albumSort ?? a.row.album ?? '',
-        b.row.albumSort ?? b.row.album ?? '',
-      );
-      return album != 0 ? album : compareTracks(a.row, b.row);
-    });
+    _sortTracks(items);
     return items.take(limit).toList();
   }
 
@@ -637,11 +753,17 @@ class CatalogDatabase extends _$CatalogDatabase {
 
   /// Clause WHERE portant sur l'alias `t` de la table des morceaux.
   ({String sql, List<Variable> variables}) _where(BrowseFilter f) {
+    // Les identifiants sont des entiers SQLite, jamais des entrées texte.
+    final unavailable = unavailableLocalIds.join(',');
     final clauses = <String>[
-      // Un morceau Navidrome présent aussi en local n'apparaît qu'une fois,
-      // sous sa forme locale.
-      "NOT (t.source = 'navidrome' AND EXISTS (SELECT 1 FROM tracks l "
-          "WHERE l.source = 'local' AND l.match_key = t.match_key))",
+      if (!localAvailable)
+        "t.source != 'local'"
+      else ...[
+        if (unavailable.isNotEmpty) 't.id NOT IN ($unavailable)',
+        "NOT (t.source = 'navidrome' AND EXISTS (SELECT 1 FROM tracks l "
+            "WHERE l.source = 'local' AND l.match_key = t.match_key "
+            "${unavailable.isEmpty ? '' : 'AND l.id NOT IN ($unavailable)'}))",
+      ],
     ];
     if (streamingHidden) {
       clauses.add("(t.source = 'local' OR t.offline_file IS NOT NULL)");

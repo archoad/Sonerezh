@@ -22,10 +22,22 @@ class MiniPlayer extends StatelessWidget {
       listenable: app.player,
       builder: (context, _) {
         final current = app.player.current;
-        if (current == null) return const SizedBox.shrink();
+        if (current == null) {
+          final error = app.player.error;
+          if (error == null) return const SizedBox.shrink();
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(
+                error,
+                style: TextStyle(color: theme.colorScheme.error),
+              ),
+            ),
+          );
+        }
         final row = current.row;
         return Material(
-          color: theme.panel,
+          color: theme.playerBar,
           child: InkWell(
             onTap: () => showModalBottomSheet<void>(
               context: context,

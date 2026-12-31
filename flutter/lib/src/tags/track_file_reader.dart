@@ -22,12 +22,8 @@ abstract final class TrackFileReader {
       final header = file.readSync(10);
       TrackTags? tags;
       var audioStart = 0;
-      if (Id3Reader.isId3v2Header(header)) {
-        final size =
-            (header[6] << 21) |
-            (header[7] << 14) |
-            (header[8] << 7) |
-            header[9];
+      final size = Id3Reader.tagSize(header, length);
+      if (size != null) {
         final footer = header[3] == 4 && header[5] & 0x10 != 0 ? 10 : 0;
         audioStart = 10 + size + footer;
         final buffer = Uint8List(10 + size)..setAll(0, header);

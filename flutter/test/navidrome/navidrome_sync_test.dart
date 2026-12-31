@@ -81,6 +81,71 @@ void main() {
     expect(tracks.map((t) => t.row.title), ['Follets', 'Toccata']);
   });
 
+  group('retraits massifs', () {
+    List<Map<String, dynamic>> songs(String prefix, int count) => [
+      for (var i = 0; i < count; i++)
+        navidromeSong('$prefix$i', title: 'Pièce $prefix$i'),
+    ];
+
+    test('identifiants renouvelés : pas de confirmation', () async {
+      server.songs.addAll(songs('a', 20));
+      final sync = NavidromeSync(db, server.client());
+      await sync.sync();
+      // Réorganisation côté serveur : autant d'ajouts que de retraits.
+      server.songs
+        ..clear()
+        ..addAll(songs('b', 20));
+      final report = await sync.sync();
+      expect(report.removed, 20);
+      expect(await db.tracksFor(const BrowseFilter()), hasLength(20));
+    });
+
+    test('serveur presque vide : ajouts écrits, retraits confirmés', () async {
+      server.songs.addAll(songs('a', 20));
+      final sync = NavidromeSync(db, server.client());
+      await sync.sync();
+      server.songs
+        ..clear()
+        ..addAll(songs('b', 3));
+      late RemovalConfirmation pending;
+      try {
+        await sync.sync();
+        fail('confirmation attendue');
+      } on RemovalConfirmation catch (e) {
+        pending = e;
+      }
+      expect(pending.ids, hasLength(20));
+      expect(await db.tracksFor(const BrowseFilter()), hasLength(23));
+
+      final report = await sync.sync(confirmedRemovals: pending.ids);
+      expect(report.removed, 20);
+      expect(await db.tracksFor(const BrowseFilter()), hasLength(3));
+    });
+
+    test('peu de retraits : pas de confirmation', () async {
+      server.songs.addAll(songs('a', 5));
+      final sync = NavidromeSync(db, server.client());
+      await sync.sync();
+      server.songs.clear();
+      expect((await sync.sync()).removed, 5);
+    });
+  });
+
+  test('doublons d\'une page à l\'autre : ignorés', () async {
+    server.albums.addAll([
+      {'id': 'al-1', 'name': 'Toccatas'},
+      {'id': 'al-1', 'name': 'Toccatas'},
+    ]);
+    server.songs.addAll([
+      navidromeSong('s1', title: 'Toccata'),
+      navidromeSong('s2', title: 'Fugue'),
+      navidromeSong('s1', title: 'Toccata'),
+    ]);
+    final report = await NavidromeSync(db, server.client(), pageSize: 2).sync();
+    expect(report.songs, 2);
+    expect(report.albums, 1);
+  });
+
   test('morceau présent en local et sur le serveur : le local seul', () async {
     server.songs.addAll([
       navidromeSong('s1', title: 'Toccata', duration: 60),
@@ -110,6 +175,10 @@ void main() {
       ]),
     );
     expect((await db.albums()).single.durationMs, 151000);
+    db.localAvailable = false;
+    final remote = await db.tracksFor(const BrowseFilter());
+    expect(remote, hasLength(2));
+    expect(remote.every((t) => t.row.source == TrackSource.navidrome), isTrue);
   });
 
   group('contrôleur', () {

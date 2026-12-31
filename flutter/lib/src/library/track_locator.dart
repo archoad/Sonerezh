@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import '../catalog/catalog_database.dart';
@@ -19,15 +20,21 @@ class TrackLocator {
   final OfflineController offline;
 
   /// Fichier local, fichier téléchargé ou flux Navidrome ; `null` si le
-  /// morceau n'est pas joignable (hors ligne et non téléchargé).
-  Uri? audioUri(TrackRow row) {
+  /// morceau n'est pas joignable (hors ligne et non téléchargé). Avec
+  /// [verify], un fichier absent du disque rend le morceau indisponible
+  /// (local) ou le fait lire en flux (copie téléchargée disparue).
+  Uri? audioUri(TrackRow row, {bool verify = true}) {
     switch (row.source) {
       case TrackSource.local:
         final path = library.pathOf(row);
-        return path == null ? null : Uri.file(path);
+        if (path == null || (verify && !File(path).existsSync())) return null;
+        return Uri.file(path);
       case TrackSource.navidrome:
         final file = row.offlineFile;
-        if (file != null) return Uri.file(offline.fileOf(file).path);
+        if (file != null) {
+          final copy = offline.fileOf(file);
+          if (!verify || copy.existsSync()) return Uri.file(copy.path);
+        }
         if (offline.enabled) return null;
         return navidrome.client?.streamUri(row.sourceId);
     }

@@ -147,6 +147,19 @@ Navidrome comme un lecteur nommé d'après l'appareil, « Sonerezh (iPhone) » p
 exemple. Supprimer ce lecteur révoque l'accès de l'appareil. Tu peux aussi
 saisir une clé d'API existante.
 
+Si le serveur n'annonce plus que moins de la moitié des morceaux connus, et
+que les retraits sont nombreux ou touchent des albums téléchargés, Sonerezh
+ajoute les nouveautés mais garde les morceaux absents. Vérifie le serveur
+avant de choisir **Examiner les suppressions** dans les réglages Navidrome.
+Une nouvelle synchronisation vérifie la liste avant de retirer les morceaux
+et leurs copies téléchargées. Une réorganisation des dossiers du serveur,
+qui change les identifiants sans réduire la bibliothèque, ne demande rien.
+
+Pour changer de serveur, déconnecte le précédent. Cette opération retire ses
+téléchargements de l'appareil et vide la file si elle contient des morceaux
+Navidrome. Le passage hors ligne interrompt les transferts et vide les files
+qui contiennent des flux réseau. Les files entièrement locales restent disponibles.
+
 ## Compiler l'application
 
 ### Prérequis

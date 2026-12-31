@@ -58,16 +58,16 @@ Future<void> main() async {
     excludeFromBackup: Platform.isIOS ? _excludeFromBackup : null,
     onCatalogChanged: catalogChanged,
   );
+
   navidrome.removeOfflineFiles = offline.deleteFiles;
+  navidrome.clearDownloads = offline.removeAll;
   await library.load();
   // Sous iOS, la clé attend le déverrouillage du téléphone si CarPlay a
   // lancé l'appli avant : le reste démarre sans elle.
   final preferences = SharedPreferencesAsync();
   final freshInstall = await preferences.getBool(_installedKey) != true;
   if (freshInstall) await preferences.setBool(_installedKey, true);
-  final navidromeLoaded = navidrome
-      .load(freshInstall: freshInstall)
-      .catchError((Object _) {});
+  final navidromeLoaded = navidrome.load(freshInstall: freshInstall);
   await offline.load();
   final locator = TrackLocator(
     library: library,
@@ -96,7 +96,14 @@ Future<void> main() async {
   // Sous Android, le système et Android Auto lisent les pochettes par
   // ArtworkProvider : ils n'ont pas accès aux fichiers de l'appli.
   Future<Uri?> artworkUri(String ref) async {
-    final file = await writeArtworkFile(artworkDirectory, ref, artwork.load);
+    final cacheKey = ref.startsWith('navidrome:')
+        ? '${navidrome.server}:$ref'
+        : '${library.root}:$ref';
+    final file = await writeArtworkFile(
+      artworkDirectory,
+      cacheKey,
+      (_) => artwork.load(ref),
+    );
     return file != null && Platform.isAndroid ? androidArtworkUri(file) : file;
   }
 
@@ -105,6 +112,11 @@ Future<void> main() async {
     handler: handler,
     artworkFile: artworkUri,
   );
+  navidrome.onSessionEnding = () async {
+    artwork.clear();
+    await player.clearRemote();
+  };
+  offline.onStreamingDisabled = () => player.clearRemote(streamsOnly: true);
   final carLibrary = MediaLibrary(
     catalog: catalog,
     play: player.playQueue,
@@ -139,7 +151,6 @@ Future<void> main() async {
   // L'écran de démarrage reste affiché pendant la mise à jour, pour que la
   // bibliothèque apparaisse complète ; au-delà du délai (serveur lent ou
   // injoignable), le catalogue existant s'affiche et elle continue.
-  await browser.refresh();
   Future<void> syncNavidrome() async {
     await navidromeLoaded;
     // En mode hors ligne, aucun appel au serveur.
@@ -147,10 +158,17 @@ Future<void> main() async {
   }
 
   try {
-    await Future.wait([library.scan(), syncNavidrome()]).timeout(_startupLimit);
-    await browser.refresh();
+    await Future.wait([browser.refresh(), library.scan(), syncNavidrome()])
+        .then((_) => browser.refresh())
+        .timeout(_startupLimit);
   } on TimeoutException {
     // La mise à jour se termine en arrière-plan.
+  } catch (error, stack) {
+    // Une erreur imprévue ne doit pas bloquer l'écran de démarrage ni
+    // passer inaperçue : elle est signalée, et l'appli s'affiche.
+    FlutterError.reportError(
+      FlutterErrorDetails(exception: error, stack: stack, library: 'démarrage'),
+    );
   } finally {
     ready.value = true;
   }
@@ -165,11 +183,8 @@ const _storage = MethodChannel('io.archoad.sonerezh/storage');
 const _installedKey = 'app.installed';
 
 Future<void> _excludeFromBackup(String path) async {
-  try {
-    await _storage.invokeMethod<void>('excludeFromBackup', path);
-  } on PlatformException {
-    // Sans exclusion, les téléchargements partent dans la sauvegarde iCloud.
-  }
+  // Le contrôleur suspend les téléchargements si l’exclusion échoue.
+  await _storage.invokeMethod<void>('excludeFromBackup', path);
 }
 
 class SonerezhApp extends StatelessWidget {

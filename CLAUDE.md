@@ -97,14 +97,30 @@ Android Auto et CarPlay ne lisent que ce catalogue.
   est oubliée), `NavidromeSync` (pages `getAlbumList2` pour
   le drapeau de compilation, puis `search3` vide pour les morceaux ;
   métadonnées OpenSubsonic, valeurs « [Unknown …] » de Navidrome traitées
-  comme absentes, `track`/`discNumber` à 0 = absents), `NavidromeController`
+  comme absentes, `track`/`discNumber` à 0 = absents ; page mal formée =
+  échec sans rien écrire, doublons ignorés ; toutes les pages lues
+  d'abord, puis une seule transaction annulée si le client est fermé ; si
+  le serveur annonce moins de la moitié des morceaux connus et que les
+  retraits dépassent 10 ou touchent des copies téléchargées, ajouts écrits
+  et retraits suspendus par `RemovalConfirmation`, confirmés depuis la page
+  Navidrome par `confirmRemovals`), `NavidromeController`
   (serveur et clé dans `flutter_secure_storage`, trousseau classique sous
-  macOS).
+  macOS ; changer de serveur exige de déconnecter le précédent ;
+  `disconnect` vide la file des morceaux Navidrome par `onSessionEnding`,
+  supprime les téléchargements, puis le catalogue et la clé ; `client`
+  vaut `null` hors ligne, pendant la déconnexion ou si la clé est refusée).
+  Messages d'erreur génériques : ni ceux de `ClientException`, ni ceux du
+  serveur, ni ceux du lecteur natif ne sont recopiés (ils peuvent contenir
+  l'URL, donc la clé).
 - `offline/offline_controller.dart` : téléchargements Navidrome (un à la fois,
   fichier `.part` renommé à la fin, extension d'après le `content-type`,
   pochette dans `offline/art/`), dans `Application Support/offline`, exclu de
   la sauvegarde iCloud par le canal `io.archoad.sonerezh/storage`
-  (`AppDelegate.swift`). Colonne `offlineFile` (base v4). Mode hors ligne
+  (`AppDelegate.swift`) ; si l'exclusion échoue, les téléchargements
+  s'arrêtent. Nom de fichier unique `track-<id>-<horodatage>`, taille reçue
+  vérifiée, rattachement par `attachDownload` seulement si le morceau n'a
+  pas changé entre-temps ; au chargement, les copies absentes du disque
+  (restauration) sont oubliées. Colonne `offlineFile` (base v4). Mode hors ligne
   (`offline.enabled` dans les préférences) : `catalog.streamingHidden` ne
   laisse visibles que le local et le téléchargé, et rien n'appelle le
   serveur.
@@ -112,6 +128,15 @@ Android Auto et CarPlay ne lisent que ce catalogue.
   et chargement des pochettes par référence `local:<chemin relatif>` ou
   `navidrome:<coverArt>` (`artworkRefOf`). `MediaItem.id` vaut
   `<source>:<sourceId>`, jamais une URL (elle contient la clé).
+  `audioUri(verify:)` ne contrôle le disque que pour le morceau de départ
+  d'une file (`PlayerController.playQueue`) : un autre fichier absent est
+  signalé par `errorStream` quand vient son tour. Passage hors ligne ou fin
+  de session : `PlayerController.clearRemote` vide la file si elle contient
+  des flux (ou des morceaux Navidrome), une file locale reste intacte.
+  Analyse locale : un dossier ou un fichier illisible garde ses morceaux
+  au catalogue mais les masque (`catalog.unavailableLocalIds`) ; dossier
+  racine inaccessible → `catalog.localAvailable` faux, local masqué sans
+  rien effacer.
 - `car/media_library.dart` : arborescence d'Android Auto servie par le
   `MediaBrowserService` d'`audio_service` (`getChildren`, `playFromMediaId`,
   `search`, `playFromSearch` de `SonerezhAudioHandler`). Racine : onglets
@@ -199,7 +224,9 @@ Android Auto et CarPlay ne lisent que ce catalogue.
   `widgets/page_backdrop.dart` : dessin de la page en surimpression
   (`emblemOf(BrowseFilter)`, `null` = symbole de Sonerezh), aussi derrière
   chaque colonne et la liste de l'affichage large.
-  `widgets/play_button.dart` : boutons ronds en aplat (`RoundButton`) et
+  Bandeau du lecteur (`playerBar`, `#CAC3B0`) plus clair que le fond.
+  `widgets/play_button.dart` : boutons ronds en aplat beige foncé
+  `#857A5A`, cerclés de `#615A42`, icône beige du fond (`RoundButton`) et
   `PlayTracksButton` avec son `PlayOrder` (`shuffledAlbums` mélange les
   albums en gardant l'ordre de leurs morceaux, `shuffledTracks` mélange les
   morceaux). `widgets/queue_sheet.dart` : liste de lecture en cours.

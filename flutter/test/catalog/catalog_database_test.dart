@@ -40,6 +40,42 @@ void main() {
     hasArtwork: hasArtwork,
   );
 
+  test('annulation entre deux lots : catalogue et genres restaurés', () async {
+    final id = await add('0', track('Original'));
+    final items = <TrackUpsert>[
+      for (var i = 0; i < 501; i++)
+        (
+          sourceId: '$i',
+          tags: track('Nouveau $i', genres: ['Jazz']),
+          fileSize: null,
+          modifiedAt: null,
+          coverArtId: null,
+        ),
+    ];
+    var calls = 0;
+    await expectLater(
+      db.upsertTracks(
+        TrackSource.local,
+        items,
+        checkActive: () {
+          if (++calls == 2) throw StateError('Annulé');
+        },
+      ),
+      throwsStateError,
+    );
+    expect(await db.sourceIds(TrackSource.local), {'0': id});
+    expect(await db.genres(), ['Classique Orgue']);
+    expect(
+      (await db.tracksFor(const BrowseFilter())).single.row.title,
+      'Original',
+    );
+    await db.upsertTracks(TrackSource.local, items);
+    final ids = await db.sourceIds(TrackSource.local);
+    expect(ids, hasLength(501));
+    expect(ids['0'], id);
+    expect(await db.genres(), ['Jazz']);
+  });
+
   Future<void> addGuitarCompilation() async {
     for (final (i, c) in ['Tarrega', 'Granados', 'Sor'].indexed) {
       await add(
@@ -267,6 +303,30 @@ void main() {
     expect(again, id);
     expect(await db.genres(), ['Baroque']);
     expect([for (final c in await db.composers()) c.name], ['Haendel']);
+  });
+
+  test(
+    'TSOA partiel : les pistes restent groupées et dans leur ordre',
+    () async {
+      await add('z1', track('Z1', album: 'Z', albumSort: 'A', trackNumber: 1));
+      await add('m', track('M', album: 'M'));
+      await add('z2', track('Z2', album: 'Z', trackNumber: 2));
+      final tracks = await db.tracksFor(const BrowseFilter());
+      expect(tracks.map((t) => t.row.title), ['Z1', 'Z2', 'M']);
+      expect((await db.albums()).map((a) => a.title), ['Z', 'M']);
+    },
+  );
+
+  test('recherche : tri global avant la limite', () async {
+    for (final album in ['Zulu', 'Tango', 'Victor', 'Bravo', 'Alpha']) {
+      await add(album, track('abc', album: album));
+    }
+    expect((await db.search('abc', limit: 1)).single.row.album, 'Alpha');
+  });
+
+  test('TPE1 sert aussi de repli dans les listes d’albums', () async {
+    await add('a', track('A', albumArtist: null, artist: 'Alain'));
+    expect((await db.albums()).single.albumArtist, 'Alain');
   });
 
   test('suppression en cascade', () async {

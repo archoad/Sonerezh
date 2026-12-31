@@ -40,7 +40,8 @@ abstract final class S {
   static const navidromeDisconnectTitle = 'Se déconnecter de Navidrome ?';
   static const navidromeDisconnectBody =
       'La clé est effacée de l’appareil et les morceaux du serveur quittent '
-      'la bibliothèque. Les fichiers locaux ne sont pas touchés. La clé '
+      'la bibliothèque. Les téléchargements Navidrome seront supprimés. '
+      'Tes MP3 locaux sont conservés. La clé '
       'reste valable sur le serveur tant que tu ne supprimes pas le lecteur '
       'dans Navidrome.';
   static const navidromeKeyRejected =
@@ -48,6 +49,28 @@ abstract final class S {
       'clé révoquée). Reconnecte-toi pour retrouver tes morceaux.';
   static const navidromeReconnect = 'Se reconnecter';
   static const navidromeNotSynced = 'Pas encore synchronisé';
+  static const navidromeStorageLocked =
+      'Lecture du stockage sécurisé impossible. Réessaie après '
+      'déverrouillage.';
+  static const navidromeKeyNotSaved =
+      'Impossible de conserver la clé sur cet appareil.';
+  static const navidromeChangeServer =
+      'Déconnecte le serveur actuel avant d’en changer.';
+  static String navidromeRemovalsPending(int count) =>
+      'Navidrome n’annonce plus $count morceaux. Les nouveautés sont '
+      'ajoutées ; les retraits attendent ta confirmation.';
+  static const navidromeInvalidMetadata =
+      'Métadonnées Navidrome invalides. Catalogue conservé.';
+  static const navidromeLoadFailed =
+      'Lecture des réglages Navidrome impossible.';
+  static const navidromeSyncFailed =
+      'Impossible de synchroniser la bibliothèque.';
+  static const navidromeDisconnectFailed = 'Déconnexion incomplète. Réessaie.';
+  static const navidromeReviewRemovals = 'Examiner les suppressions';
+  static const navidromeRemovalsTitle = 'Confirmer la mise à jour ?';
+  static String navidromeRemovalsBody(int count) =>
+      '$count morceaux ne sont plus annoncés par Navidrome. Les retirer du '
+      'catalogue et effacer leurs copies téléchargées sur cet appareil ?';
   static String navidromeSyncing(int count) =>
       'Synchronisation… $count morceaux';
   static String navidromeSynced(int songs, int albums) =>
@@ -59,6 +82,18 @@ abstract final class S {
       'téléchargés. Télécharge des albums depuis leur page, ou repasse en '
       'ligne.';
   static const offlineMode = 'Mode hors ligne';
+  static const offlineStorageUnavailable =
+      'Stockage des téléchargements inaccessible.';
+  static const offlineRemoveFailed =
+      'Suppression incomplète. Vérifie le stockage de l’appareil.';
+  static const offlineSaveFailed =
+      'Impossible d’enregistrer le téléchargement. Vérifie le stockage de '
+      'l’appareil.';
+  static const downloadInterrupted = 'Téléchargement interrompu.';
+  static const downloadIncomplete = 'Fichier reçu incomplet.';
+  static const trackUnavailable = 'Ce morceau est indisponible.';
+  static const playbackFailed =
+      'Lecture impossible. Vérifie le fichier ou la connexion.';
   static const offlineModeDetail =
       'N’affiche que la musique de l’appareil et les albums téléchargés, sans '
       'aucun appel au serveur.';
@@ -157,6 +192,8 @@ abstract final class S {
       'réglages de l’application.';
   static const grantAccess = 'Autoriser l’accès';
   static const openSettings = 'Ouvrir les réglages';
+  static const emptyServer =
+      'Aucun morceau disponible sur Navidrome. Vérifie le serveur ou relance la synchronisation.';
   static const emptyLibraryTitle = 'Aucun morceau';
   static const emptyIos =
       'Copie tes fichiers MP3 dans Sonerezh : depuis un Mac, dans le Finder, '

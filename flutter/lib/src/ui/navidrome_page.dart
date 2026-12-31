@@ -67,7 +67,7 @@ class _NavidromePageState extends State<NavidromePage> {
       // Ni le système ni Sonerezh ne gardent le mot de passe.
       TextInput.finishAutofillContext(shouldSave: false);
     }
-    if (ok) {
+    if (ok && mounted) {
       _password.clear();
       _apiKey.clear();
     }
@@ -112,9 +112,29 @@ class _NavidromePageState extends State<NavidromePage> {
     );
     if (confirmed == true) {
       if (!mounted) return;
-      await AppScope.of(context).offline.removeAll();
       await navidrome.disconnect();
     }
+  }
+
+  Future<void> _confirmRemovals(NavidromeController navidrome) async {
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text(S.navidromeRemovalsTitle),
+        content: Text(S.navidromeRemovalsBody(navidrome.pendingRemovals)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text(S.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text(S.delete),
+          ),
+        ],
+      ),
+    );
+    if (accepted == true && mounted) await navidrome.confirmRemovals();
   }
 
   Widget _secretField(
@@ -162,8 +182,16 @@ class _NavidromePageState extends State<NavidromePage> {
                   child: ListView(
                     padding: const EdgeInsets.all(20),
                     children: [
-                      if (navidrome.connected && !navidrome.keyRejected) ...[
+                      if (navidrome.disconnecting || !navidrome.loaded) ...[
+                        const Center(child: CircularProgressIndicator()),
+                      ] else if (navidrome.connected &&
+                          !navidrome.keyRejected) ...[
                         _Status(navidrome: navidrome),
+                        if (navidrome.pendingRemovals > 0 && !offline.enabled)
+                          TextButton(
+                            onPressed: () => _confirmRemovals(navidrome),
+                            child: const Text(S.navidromeReviewRemovals),
+                          ),
                         const SizedBox(height: 20),
                         FilledButton.icon(
                           onPressed: navidrome.syncing || offline.enabled
@@ -182,6 +210,14 @@ class _NavidromePageState extends State<NavidromePage> {
                         const SizedBox(height: 28),
                         _OfflineSection(offline: offline),
                       ] else ...[
+                        if (navidrome.connected || navidrome.orphaned)
+                          OutlinedButton(
+                            onPressed: navidrome.connecting
+                                ? null
+                                : () => _disconnect(navidrome),
+                            child: const Text(S.navidromeDisconnect),
+                          ),
+                        if (offline.enabled) _OfflineSection(offline: offline),
                         Text(
                           _useApiKey
                               ? S.navidromeApiKeyIntro
@@ -242,7 +278,7 @@ class _NavidromePageState extends State<NavidromePage> {
                         ),
                         const SizedBox(height: 20),
                         FilledButton(
-                          onPressed: navidrome.connecting
+                          onPressed: navidrome.connecting || offline.enabled
                               ? null
                               : () => _connect(navidrome),
                           child: navidrome.connecting
@@ -374,9 +410,13 @@ class _OfflineSectionState extends State<_OfflineSection> {
         ],
       ),
     );
-    if (confirmed != true) return;
-    await widget.offline.removeAll();
-    setState(() => _usage = widget.offline.usage());
+    if (confirmed != true || !mounted) return;
+    try {
+      await widget.offline.removeAll();
+    } on FileSystemException {
+      // Le contrôleur affiche le détail dans la section hors ligne.
+    }
+    if (mounted) setState(() => _usage = widget.offline.usage());
   }
 
   @override
@@ -392,7 +432,9 @@ class _OfflineSectionState extends State<_OfflineSection> {
           title: const Text(S.offlineMode),
           subtitle: const Text(S.offlineModeDetail),
           value: offline.enabled,
-          onChanged: offline.setEnabled,
+          onChanged: AppScope.of(context).navidrome.connecting
+              ? null
+              : offline.setEnabled,
         ),
         FutureBuilder(
           future: _usage,

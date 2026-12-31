@@ -12,6 +12,13 @@ import 'track_tags.dart';
 /// que si [includeArtwork] est vrai : une analyse de bibliothèque n'a besoin
 /// que de savoir si elle existe.
 abstract final class Id3Reader {
+  /// Borne la mémoire de l'analyse même si la taille du tag est corrompue.
+  static int? tagSize(Uint8List header, int fileLength) {
+    if (!isId3v2Header(header) || header[3] < 2 || header[3] > 4) return null;
+    final size = _synchsafe(header, 6);
+    return size <= 32 * 1024 * 1024 && size + 10 <= fileLength ? size : null;
+  }
+
   /// Lit les tags d'un fichier MP3. Renvoie `null` s'il n'a aucun tag ID3.
   static Future<TrackTags?> readFile(
     String path, {
@@ -20,15 +27,16 @@ abstract final class Id3Reader {
     final file = await File(path).open();
     try {
       final header = await file.read(10);
-      if (isId3v2Header(header)) {
-        final buffer = Uint8List(10 + _synchsafe(header, 6))..setAll(0, header);
+      final length = await file.length();
+      final size = tagSize(header, length);
+      if (size != null) {
+        final buffer = Uint8List(10 + size)..setAll(0, header);
         final read = await file.readInto(buffer, 10);
         return parse(
           Uint8List.sublistView(buffer, 0, 10 + read),
           includeArtwork: includeArtwork,
         );
       }
-      final length = await file.length();
       if (length < 128) return null;
       await file.setPosition(length - 128);
       return parseId3v1(await file.read(128));

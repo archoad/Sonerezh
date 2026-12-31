@@ -54,6 +54,12 @@ class SubsonicClient {
 
   final SubsonicCredentials credentials;
   final http.Client _http;
+  bool _closed = false;
+  bool get closed => _closed;
+
+  void checkOpen() {
+    if (_closed) throw const SubsonicException(0, 'Connexion interrompue.');
+  }
 
   /// Vérifie et normalise l'adresse saisie : HTTPS obligatoire, sans
   /// paramètres ; `music.example.org` devient `https://music.example.org`.
@@ -92,6 +98,7 @@ class SubsonicClient {
     String method, [
     Map<String, String> params = const {},
   ]) async {
+    checkOpen();
     final http.Response response;
     try {
       response = await _http
@@ -99,8 +106,8 @@ class SubsonicClient {
           .timeout(_timeout);
     } on TimeoutException {
       throw const SubsonicException(0, 'Le serveur ne répond pas.');
-    } on http.ClientException catch (e) {
-      throw SubsonicException(0, 'Serveur injoignable (${e.message}).');
+    } on http.ClientException {
+      throw const SubsonicException(0, 'Serveur injoignable.');
     }
     if (response.statusCode != 200) {
       throw SubsonicException(0, 'Réponse HTTP ${response.statusCode}.');
@@ -121,8 +128,8 @@ class SubsonicClient {
       final error = body['error'];
       if (error is Map<String, dynamic>) {
         throw SubsonicException(
-          (error['code'] as num?)?.toInt() ?? 0,
-          error['message'] as String? ?? 'Erreur du serveur.',
+          error['code'] is num ? (error['code'] as num).toInt() : 0,
+          'Erreur du serveur.',
         );
       }
       throw const SubsonicException(0, 'Erreur du serveur.');
@@ -152,8 +159,7 @@ class SubsonicClient {
       'songCount': '$count',
       'songOffset': '$offset',
     });
-    final result = body['searchResult3'];
-    return _list(result is Map<String, dynamic> ? result['song'] : null);
+    return _page(body['searchResult3'], 'song');
   }
 
   /// Une page d'albums, par ordre alphabétique.
@@ -166,8 +172,7 @@ class SubsonicClient {
       'size': '$count',
       'offset': '$offset',
     });
-    final result = body['albumList2'];
-    return _list(result is Map<String, dynamic> ? result['album'] : null);
+    return _page(body['albumList2'], 'album');
   }
 
   /// Flux audio d'origine (sans transcodage).
@@ -178,11 +183,14 @@ class SubsonicClient {
   Uri downloadUri(String songId) => endpoint('download', {'id': songId});
 
   /// Envoie une requête et renvoie la réponse en flux (téléchargements).
-  Future<http.StreamedResponse> send(Uri uri) =>
-      _http.send(http.Request('GET', uri));
+  Future<http.StreamedResponse> send(Uri uri, {Future<void>? abort}) {
+    checkOpen();
+    return _http.send(http.AbortableRequest('GET', uri, abortTrigger: abort));
+  }
 
   /// Pochette, à la taille demandée en pixels.
   Future<Uint8List?> coverArt(String coverArtId, {int size = 600}) async {
+    if (_closed) return null;
     try {
       final response = await _http
           .get(endpoint('getCoverArt', {'id': coverArtId, 'size': '$size'}))
@@ -197,11 +205,32 @@ class SubsonicClient {
     }
   }
 
-  void close() => _http.close();
+  void close() {
+    _closed = true;
+    _http.close();
+  }
 
-  static List<Map<String, dynamic>> _list(Object? value) => [
-    if (value is List)
-      for (final item in value)
-        if (item is Map<String, dynamic>) item,
-  ];
+  /// OpenSubsonic peut omettre la collection dans une page vide.
+  /// Une enveloppe absente ou une entrée invalide invalide toute la page.
+  static List<Map<String, dynamic>> _page(Object? result, String field) {
+    const invalid = SubsonicException(
+      0,
+      'Page Navidrome invalide. Catalogue conservé.',
+    );
+    if (result is! Map<String, dynamic>) throw invalid;
+    if (!result.containsKey(field)) {
+      if (result.isEmpty) return const [];
+      throw invalid;
+    }
+    final values = result[field];
+    if (values is! List) throw invalid;
+    for (final item in values) {
+      if (item is! Map<String, dynamic> ||
+          item['id'] is! String ||
+          (item['id'] as String).trim().isEmpty) {
+        throw invalid;
+      }
+    }
+    return values.cast<Map<String, dynamic>>();
+  }
 }

@@ -18,8 +18,75 @@ import 'package:sonerezh/src/tags/track_tags.dart';
 import 'package:sonerezh/src/ui/app_scope.dart';
 import 'package:sonerezh/src/ui/artwork_cache.dart';
 import 'package:sonerezh/src/ui/phone/phone_library.dart';
+import 'package:sonerezh/src/ui/library_page.dart';
+import 'package:sonerezh/src/ui/strings.dart';
+
+import '../support/fake_navidrome.dart';
 
 void main() {
+  testWidgets(
+    'Navidrome vide : réglages accessibles et nouvelle synchronisation',
+    (tester) async {
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+      final db = CatalogDatabase(NativeDatabase.memory());
+      final browser = BrowserController(db);
+      final server = FakeNavidrome();
+      final navidrome = NavidromeController(
+        catalog: db,
+        store: _NoStore(),
+        clientFactory: (_) => server.client(),
+      );
+      final folder = Directory.systemTemp.createTempSync('empty_library_');
+      addTearDown(() => folder.deleteSync(recursive: true));
+      final offline = OfflineController(
+        catalog: db,
+        navidrome: navidrome,
+        directory: folder,
+        preferences: SharedPreferencesAsync(),
+      );
+      await tester.runAsync(() async {
+        await navidrome.load();
+        await navidrome.connect('music.example.org', server.apiKey);
+        await navidrome.sync();
+        await browser.refresh();
+      });
+      final player = PlayerController(
+        resolveUri: (_, {verify = true}) => null,
+        handler: SonerezhAudioHandler(),
+      );
+      await tester.pumpWidget(
+        AppScope(
+          browser: browser,
+          library: LibraryController(
+            catalog: db,
+            preferences: SharedPreferencesAsync(),
+          ),
+          navidrome: navidrome,
+          offline: offline,
+          player: player,
+          artwork: ArtworkCache((_) async => null),
+          child: const MaterialApp(home: LibraryPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(S.emptyServer), findsOneWidget);
+      expect(find.text(S.navidrome), findsOneWidget);
+      server.requests.clear();
+      await tester.runAsync(() async {
+        await tester.tap(find.text(S.rescan));
+        await navidrome.sync();
+      });
+      await tester.pumpAndSettle();
+      expect(server.requests.any((r) => r.path.endsWith('search3')), isTrue);
+      await tester.tap(find.text(S.navidrome));
+      await tester.pumpAndSettle();
+      expect(find.text(S.navidromeDisconnect), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(db.close);
+    },
+  );
+
   testWidgets('navigation téléphone : genre → compositeurs → … → album', (
     tester,
   ) async {
@@ -36,7 +103,7 @@ void main() {
     );
     final navidrome = NavidromeController(catalog: db, store: _NoStore());
     final player = PlayerController(
-      resolveUri: (_) => null,
+      resolveUri: (_, {verify = true}) => null,
       handler: SonerezhAudioHandler(),
     );
     await tester.runAsync(() async {
@@ -214,6 +281,38 @@ void main() {
     expect(find.text('2:00'), findsOneWidget);
     expect(find.text('MP3 320kbps'), findsNWidgets(2));
 
+    // Les boutons d’un album distant doivent passer à la ligne
+    // même avec le texte agrandi sur les petits écrans.
+    await tester.runAsync(() async {
+      for (final i in [0, 1]) {
+        await db.upsertTrack(
+          source: TrackSource.navidrome,
+          sourceId: 's$i',
+          tags: TrackTags(
+            title: 'Piste $i',
+            genres: const ['Classique Orgue'],
+            composers: const ['Bach'],
+            albumArtist: 'Alain',
+            album: 'Toccatas',
+            durationMs: 2250000,
+          ),
+        );
+      }
+      await db.deleteSource(TrackSource.local);
+      await browser.refresh();
+    });
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    for (final width in [320.0, 360.0, 375.0, 390.0, 430.0]) {
+      tester.view.physicalSize = Size(width, 844);
+      for (final scale in [1.0, 1.3, 1.5]) {
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        // Les titres défilants peuvent animer la page indéfiniment.
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.text('1:15:00'), findsOneWidget);
+        expect(find.byIcon(Icons.download_outlined), findsOneWidget);
+      }
+    }
     await tester.runAsync(db.close);
   });
 }

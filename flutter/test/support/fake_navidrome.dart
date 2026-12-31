@@ -16,6 +16,8 @@ class FakeNavidrome {
 
   /// Le serveur refuse les téléchargements (réponse d'erreur Subsonic).
   var downloadsRefused = false;
+  Object? invalidSongs;
+  int? invalidOffset;
 
   late final http.Client httpClient = MockClient((request) async {
     final uri = request.url;
@@ -30,6 +32,9 @@ class FakeNavidrome {
       case 'search3':
         final offset = int.parse(q['songOffset']!);
         final count = int.parse(q['songCount']!);
+        if (invalidOffset == offset) {
+          return _ok({'searchResult3': invalidSongs});
+        }
         return _ok({
           'searchResult3': {'song': _page(songs, offset, count)},
         });

@@ -358,7 +358,7 @@ class _AlbumPage extends StatefulWidget {
 
 class _AlbumPageState extends State<_AlbumPage> {
   /// Fonds déjà calculés, par référence de pochette.
-  static final _colors = <String, Color?>{};
+  static final _colors = <String, Color>{};
 
   final _scroll = ScrollController();
   String? _artworkRef;
@@ -409,7 +409,7 @@ class _AlbumPageState extends State<_AlbumPage> {
     final bytes = await AppScope.of(context).artwork.load(ref);
     final color = bytes == null ? null : await artworkBackgroundColor(bytes);
     if (_colors.length > 200) _colors.remove(_colors.keys.first);
-    _colors[ref] = color;
+    if (color != null) _colors[ref] = color;
     if (mounted && _artworkRef == ref) setState(() => _color = color);
   }
 
@@ -649,39 +649,63 @@ class _AlbumHero extends StatelessWidget {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 12, 16, 8),
-          child: Row(
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            runAlignment: WrapAlignment.center,
+            runSpacing: 8,
             children: [
-              if (total != null) ...[
-                const Icon(Icons.schedule, size: 20, color: Colors.white70),
-                const SizedBox(width: 6),
-                Text(S.trackDuration(total), style: secondary),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  child: Text('•', style: secondary),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (total != null) ...[
+                      const Icon(
+                        Icons.schedule,
+                        size: 20,
+                        color: Colors.white70,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(S.trackDuration(total), style: secondary),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: Text('•', style: secondary),
+                      ),
+                    ],
+                    const Icon(
+                      Icons.music_note,
+                      size: 20,
+                      color: Colors.white70,
+                    ),
+                    const SizedBox(width: 4),
+                    Text('${tracks.length}', style: secondary),
+                  ],
                 ),
-              ],
-              const Icon(Icons.music_note, size: 20, color: Colors.white70),
-              const SizedBox(width: 4),
-              Text('${tracks.length}', style: secondary),
-              const Spacer(),
-              OfflineButton(
-                tracks: tracks,
-                compact: true,
-                confirmRemoval: true,
               ),
-              const SizedBox(width: 8),
-              PlayTracksButton(
-                tooltip: S.shuffleTracks(S.album(row.album)),
-                load: (_) async => tracks,
-                order: PlayOrder.shuffledTracks,
-                size: 48,
-              ),
-              const SizedBox(width: 12),
-              RoundButton(
-                tooltip: S.play,
-                icon: Icons.play_arrow_rounded,
-                size: 56,
-                onPressed: onPlay,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  OfflineButton(
+                    tracks: tracks,
+                    compact: true,
+                    confirmRemoval: true,
+                  ),
+                  const SizedBox(width: 8),
+                  PlayTracksButton(
+                    tooltip: S.shuffleTracks(S.album(row.album)),
+                    load: (_) async => tracks,
+                    order: PlayOrder.shuffledTracks,
+                    size: 48,
+                  ),
+                  const SizedBox(width: 12),
+                  RoundButton(
+                    tooltip: S.play,
+                    icon: Icons.play_arrow_rounded,
+                    size: 56,
+                    onPressed: onPlay,
+                  ),
+                ],
               ),
             ],
           ),

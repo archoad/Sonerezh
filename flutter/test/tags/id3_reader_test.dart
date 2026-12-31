@@ -7,6 +7,14 @@ import 'package:sonerezh/src/tags/id3_reader.dart';
 import '../support/id3_tag_builder.dart';
 
 void main() {
+  test('taille annoncée tronquée ou démesurée : aucune allocation du tag', () {
+    final header = Uint8List.fromList([73, 68, 51, 4, 0, 0, 0, 0, 0, 50]);
+    expect(Id3Reader.tagSize(header, 59), isNull);
+    expect(Id3Reader.tagSize(header, 60), 50);
+    header[6] = 100;
+    expect(Id3Reader.tagSize(header, 300000000), isNull);
+  });
+
   group('ID3v2.3', () {
     test('lit les champs utilisés par le catalogue (UTF-16)', () {
       final b = Id3TagBuilder(version: 3)

@@ -48,14 +48,31 @@ class LocalLibraryScanner {
     final seen = <String>{};
     final pending = <_Pending>[];
 
-    await for (final file in _mp3Files(Directory(rootPath))) {
+    final unavailable = <int>{};
+    void unreadable(Directory dir) {
+      final subdir = p.relative(dir.path, from: rootPath);
+      final prefix = subdir == '.' ? '' : "${p.split(subdir).join('/')}/";
+      report.failures.add(prefix.isEmpty ? '.' : prefix);
+      for (final entry in known.entries) {
+        if (entry.key.startsWith(prefix)) {
+          seen.add(entry.key);
+          unavailable.add(entry.value.id);
+        }
+      }
+    }
+
+    await for (final file in _mp3Files(Directory(rootPath), unreadable)) {
       final relative = p.split(p.relative(file.path, from: rootPath)).join('/');
       seen.add(relative);
       final FileStat stat;
       try {
         stat = await file.stat();
+        if (stat.type != FileSystemEntityType.file) {
+          throw const FileSystemException();
+        }
       } on FileSystemException {
         report.failures.add(relative);
+        if (known[relative] case final state?) unavailable.add(state.id);
         continue;
       }
       // Précision à la seconde : celle du stockage des dates par drift.
@@ -96,6 +113,9 @@ class LocalLibraryScanner {
         final tags = results[j];
         if (tags == null) {
           report.failures.add(batch[j].relative);
+          if (known[batch[j].relative] case final state?) {
+            unavailable.add(state.id);
+          }
           continue;
         }
         upserts.add((
@@ -115,6 +135,7 @@ class LocalLibraryScanner {
       for (final entry in known.entries)
         if (!seen.contains(entry.key)) entry.value.id,
     ];
+    catalog.unavailableLocalIds = unavailable;
     await catalog.deleteTracks(gone);
     report.removed = gone.length;
     return report;
@@ -138,18 +159,22 @@ class LocalLibraryScanner {
   /// Parcours récursif tolérant : un dossier illisible est ignoré au lieu
   /// d'interrompre l'analyse. Les fichiers cachés (« ._x.mp3 » de macOS) sont
   /// écartés.
-  static Stream<File> _mp3Files(Directory dir) async* {
+  static Stream<File> _mp3Files(
+    Directory dir,
+    void Function(Directory) unreadable,
+  ) async* {
     final List<FileSystemEntity> entries;
     try {
       entries = await dir.list(followLinks: false).toList();
     } on FileSystemException {
+      unreadable(dir);
       return;
     }
     for (final entity in entries) {
       final name = p.basename(entity.path);
       if (name.startsWith('.')) continue;
       if (entity is Directory) {
-        yield* _mp3Files(entity);
+        yield* _mp3Files(entity, unreadable);
       } else if (entity is File && name.toLowerCase().endsWith('.mp3')) {
         yield entity;
       }

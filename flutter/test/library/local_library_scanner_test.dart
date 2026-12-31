@@ -92,6 +92,18 @@ void main() {
     expect(report.added, 1);
   });
 
+  test('dossier inaccessible : le catalogue reste récupérable', () async {
+    mp3('Bach/a.mp3', title: 'A');
+    await scanner.scan(root.path);
+    final report = await scanner.scan('${root.path}/absent');
+    expect(report.failures, isNotEmpty);
+    expect(report.removed, 0);
+    expect(await db.localFileStates(), contains('Bach/a.mp3'));
+    expect(await db.genres(), isEmpty);
+    await scanner.scan(root.path);
+    expect(await db.genres(), ['Orgue']);
+  });
+
   test('écrit par paquets et calcule la durée', () async {
     for (var i = 0; i < 5; i++) {
       final tag =

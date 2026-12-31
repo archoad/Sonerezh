@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../catalog/catalog_database.dart';
+import '../ui/strings.dart';
 import 'navidrome_account.dart';
 import 'navidrome_sync.dart';
 import 'subsonic_client.dart';
@@ -27,6 +28,8 @@ class SecureNavidromeStore implements NavidromeStore {
 
   /// Marque des éléments réécrits avec l'accessibilité [_iosOptions].
   static const _migratedKey = 'navidrome.firstUnlock';
+  static const _backupServer = 'navidrome.migration.server';
+  static const _backupKey = 'navidrome.migration.apiKey';
 
   // iOS : lisible dès le premier déverrouillage, pour que CarPlay démarre
   // l'appli téléphone verrouillé (accessibilité par défaut : appareil
@@ -47,8 +50,12 @@ class SecureNavidromeStore implements NavidromeStore {
     final String? server;
     final String? apiKey;
     try {
-      server = await _storage.read(key: _serverKey);
-      apiKey = await _storage.read(key: _apiKeyKey);
+      server =
+          await _storage.read(key: _serverKey) ??
+          (Platform.isIOS ? await _storage.read(key: _backupServer) : null);
+      apiKey =
+          await _storage.read(key: _apiKeyKey) ??
+          (Platform.isIOS ? await _storage.read(key: _backupKey) : null);
     } on PlatformException {
       // Éléments d'avant la migration, illisibles téléphone verrouillé :
       // réessai au déverrouillage.
@@ -69,9 +76,17 @@ class SecureNavidromeStore implements NavidromeStore {
   /// du greffon couvre toutes les accessibilités).
   Future<void> _migrate(SubsonicCredentials credentials) async {
     try {
+      final server = credentials.server.toString();
+      await _storage.write(key: _backupServer, value: server);
+      await _storage.write(key: _backupKey, value: credentials.apiKey);
+      if (await _storage.read(key: _backupServer) != server ||
+          await _storage.read(key: _backupKey) != credentials.apiKey) {
+        return;
+      }
       await _storage.delete(key: _serverKey);
       await _storage.delete(key: _apiKeyKey);
       await write(credentials);
+      await _clearBackup();
     } on PlatformException {
       // Nouvel essai au prochain démarrage.
     }
@@ -96,8 +111,14 @@ class SecureNavidromeStore implements NavidromeStore {
     await _storage.write(key: _migratedKey, value: '1');
   }
 
+  Future<void> _clearBackup() async {
+    await _storage.delete(key: _backupKey);
+    await _storage.delete(key: _backupServer);
+  }
+
   @override
   Future<void> clear() async {
+    if (Platform.isIOS) await _clearBackup();
     await _storage.delete(key: _apiKeyKey);
     await _storage.delete(key: _serverKey);
     await _storage.delete(key: _migratedKey);
@@ -129,6 +150,30 @@ class NavidromeController extends ChangeNotifier {
   /// serveur) ; branché sur le gestionnaire de téléchargements.
   Future<void> Function(List<String> files)? removeOfflineFiles;
 
+  /// Les changements de session invalident les URL déjà confiées au lecteur.
+  Future<void> Function()? onSessionEnding;
+  Future<void> Function()? clearDownloads;
+  Set<int>? _removals;
+  int get pendingRemovals => _removals?.length ?? 0;
+  bool _offline = false;
+  bool _disconnecting = false;
+  bool get disconnecting => _disconnecting;
+  bool _orphaned = false;
+  bool get orphaned => _orphaned;
+
+  void setOffline(bool value) {
+    if (value == _offline) return;
+    _offline = value;
+    final previous = _client;
+    if (previous != null) {
+      if (value) {
+        previous.close();
+      } else {
+        _client = _clientFactory(previous.credentials);
+      }
+    }
+  }
+
   SubsonicClient? _client;
   var _loaded = false;
   var _keyRejected = false;
@@ -139,7 +184,8 @@ class NavidromeController extends ChangeNotifier {
   SyncReport? _lastReport;
   DateTime? _lastSync;
 
-  SubsonicClient? get client => _client;
+  SubsonicClient? get client =>
+      _offline || _disconnecting || _keyRejected ? null : _client;
   bool get connected => _client != null;
 
   /// Vrai une fois le trousseau lu (au démarrage, [connected] vaut faux
@@ -170,7 +216,19 @@ class NavidromeController extends ChangeNotifier {
         await _store.clear();
       }
       final credentials = await _store.read();
-      if (credentials != null) _client = _clientFactory(credentials);
+      if (credentials != null) {
+        _client = _clientFactory(credentials);
+        if (_offline) _client!.close();
+      } else {
+        _orphaned = (await catalog.sourceIds(TrackSource.navidrome)).isNotEmpty;
+      }
+    } on PlatformException {
+      _orphaned = true;
+      _error = S.navidromeStorageLocked;
+    } on Exception {
+      // Base illisible : l'appli démarre sans Navidrome plutôt que de
+      // laisser une erreur non gérée au démarrage.
+      _error = S.navidromeLoadFailed;
     } finally {
       _loaded = true;
       notifyListeners();
@@ -187,7 +245,7 @@ class NavidromeController extends ChangeNotifier {
     String password, {
     required String deviceName,
   }) async {
-    if (_connecting) return false;
+    if (_connecting || _syncing || _offline || _disconnecting) return false;
     final uri = _parseServer(server);
     if (uri == null) return false;
     final user = username.trim();
@@ -220,8 +278,14 @@ class NavidromeController extends ChangeNotifier {
             : _describe(e);
         return false;
       }
-      await _store.write(client.credentials);
-      _adopt(client);
+      try {
+        await _adopt(client);
+      } on PlatformException {
+        client.close();
+        await grant.revoke();
+        _error = S.navidromeKeyNotSaved;
+        return false;
+      }
       return true;
     } on NavidromeAccountException catch (e) {
       _error = e.message;
@@ -235,7 +299,7 @@ class NavidromeController extends ChangeNotifier {
   /// Vérifie le serveur et une clé d'API existante, les conserve, puis
   /// synchronise. Renvoie faux en cas d'échec ([error] dit pourquoi).
   Future<bool> connect(String server, String apiKey) async {
-    if (_connecting) return false;
+    if (_connecting || _syncing || _offline || _disconnecting) return false;
     final key = apiKey.trim();
     final uri = _parseServer(server);
     if (uri == null) return false;
@@ -252,7 +316,11 @@ class NavidromeController extends ChangeNotifier {
     );
     try {
       await client.ping();
-      await _store.write(client.credentials);
+      await _adopt(client);
+    } on PlatformException {
+      client.close();
+      _error = S.navidromeKeyNotSaved;
+      return false;
     } on SubsonicException catch (e) {
       client.close();
       _error = _describe(e);
@@ -261,13 +329,16 @@ class NavidromeController extends ChangeNotifier {
       _connecting = false;
       notifyListeners();
     }
-    _adopt(client);
     return true;
   }
 
   Uri? _parseServer(String server) {
     try {
-      return SubsonicClient.parseServer(server);
+      final uri = SubsonicClient.parseServer(server);
+      if (_orphaned || (this.server != null && this.server != uri)) {
+        throw const FormatException(S.navidromeChangeServer);
+      }
+      return uri;
     } on FormatException catch (e) {
       _error = e.message;
       notifyListeners();
@@ -275,8 +346,13 @@ class NavidromeController extends ChangeNotifier {
     }
   }
 
-  void _adopt(SubsonicClient client) {
+  Future<void> _adopt(SubsonicClient client) async {
+    if (_client != null) {
+      await onSessionEnding?.call();
+    }
+    await _store.write(client.credentials);
     _client?.close();
+    _removals = null;
     _client = client;
     _keyRejected = false;
     notifyListeners();
@@ -285,22 +361,30 @@ class NavidromeController extends ChangeNotifier {
 
   /// Synchronise le catalogue ; pendant une synchronisation, renvoie celle
   /// en cours.
-  Future<void> sync() {
+  Future<void> sync() => _startSync();
+
+  Future<void> confirmRemovals() => _startSync(confirmed: _removals);
+
+  Future<void> _startSync({Set<int>? confirmed}) {
     final running = _running;
     if (running != null) return running;
-    final client = _client;
+    final client = this.client;
     if (client == null) return Future.value();
-    return _running = _sync(client).whenComplete(() => _running = null);
+    return _running = _sync(
+      client,
+      confirmed,
+    ).whenComplete(() => _running = null);
   }
 
   Future<void>? _running;
 
-  Future<void> _sync(SubsonicClient client) async {
+  Future<void> _sync(SubsonicClient client, Set<int>? confirmed) async {
+    _removals = null;
     _syncing = true;
     _synced = 0;
     _error = null;
     notifyListeners();
-    var refreshedAt = 0;
+
     try {
       _lastReport =
           await NavidromeSync(
@@ -308,19 +392,27 @@ class NavidromeController extends ChangeNotifier {
             client,
             removeOfflineFiles: removeOfflineFiles,
           ).sync(
+            confirmedRemovals: confirmed,
             onProgress: (report) {
               _synced = report.songs;
               notifyListeners();
-              if (report.songs - refreshedAt >= 2000) {
-                refreshedAt = report.songs;
-                onCatalogChanged?.call();
-              }
             },
           );
       _lastSync = DateTime.now();
+    } on RemovalConfirmation catch (e) {
+      _removals = e.ids;
+      _error = S.navidromeRemovalsPending(e.ids.length);
     } on SubsonicException catch (e) {
-      _error = _describe(e);
-      _keyRejected = e.isAuthError;
+      if (!client.closed) {
+        _error = _describe(e);
+        _keyRejected = e.isAuthError;
+      }
+    } on TypeError {
+      _error = S.navidromeInvalidMetadata;
+    } on Exception {
+      if (!client.closed) {
+        _error = S.navidromeSyncFailed;
+      }
     } finally {
       _syncing = false;
       notifyListeners();
@@ -330,17 +422,33 @@ class NavidromeController extends ChangeNotifier {
 
   /// Oublie le serveur et la clé, et retire ses morceaux du catalogue.
   Future<void> disconnect() async {
-    if (_syncing) return;
-    await _store.clear();
+    if (_connecting || _disconnecting) return;
+    _disconnecting = true;
     _client?.close();
-    _client = null;
-    _lastReport = null;
-    _lastSync = null;
-    _error = null;
-    _keyRejected = false;
-    await catalog.deleteSource(TrackSource.navidrome);
     notifyListeners();
-    onCatalogChanged?.call();
+    try {
+      await onSessionEnding?.call();
+      await _running;
+      await clearDownloads?.call();
+      await catalog.deleteSource(TrackSource.navidrome);
+      await _store.clear();
+      _client = null;
+      _orphaned = false;
+      _lastReport = null;
+      _lastSync = null;
+      _removals = null;
+      _error = null;
+      _keyRejected = false;
+    } on Exception {
+      _error = S.navidromeDisconnectFailed;
+      if (_client != null && !_offline) {
+        _client = _clientFactory(_client!.credentials);
+      }
+    } finally {
+      _disconnecting = false;
+      notifyListeners();
+      onCatalogChanged?.call();
+    }
   }
 
   static String _describe(SubsonicException e) {

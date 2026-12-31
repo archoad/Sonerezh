@@ -149,8 +149,8 @@ class NavidromeAccount {
       return await request().timeout(_timeout);
     } on TimeoutException {
       throw const NavidromeAccountException('Le serveur ne répond pas.');
-    } on http.ClientException catch (e) {
-      throw NavidromeAccountException('Serveur injoignable (${e.message}).');
+    } on http.ClientException {
+      throw const NavidromeAccountException('Serveur injoignable.');
     }
   }
 

@@ -6,7 +6,8 @@ import '../strings.dart';
 import '../theme.dart';
 import '../track_groups.dart';
 
-/// Bouton rond beige clair, en aplat, à l'icône bleu nuit.
+/// Bouton rond en aplat beige foncé cerclé d'un trait plus sombre, à
+/// l'icône beige clair.
 class RoundButton extends StatelessWidget {
   const RoundButton({
     super.key,
@@ -32,9 +33,10 @@ class RoundButton extends StatelessWidget {
       child: Container(
         width: size,
         height: size,
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           shape: BoxShape.circle,
           color: playButtonColor,
+          border: Border.all(color: playButtonBorder, width: 1.5),
         ),
         child: IconButton(
           tooltip: tooltip,
@@ -44,8 +46,8 @@ class RoundButton extends StatelessWidget {
             padding: EdgeInsets.zero,
             visualDensity: VisualDensity.standard,
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            foregroundColor: sonerezhBlue,
-            disabledForegroundColor: sonerezhBlue,
+            foregroundColor: playIconColor,
+            disabledForegroundColor: playIconColor,
           ),
           onPressed: loading ? null : onPressed,
           icon: loading
@@ -53,7 +55,7 @@ class RoundButton extends StatelessWidget {
                   dimension: size * 0.4,
                   child: const CircularProgressIndicator(
                     strokeWidth: 2,
-                    color: sonerezhBlue,
+                    color: playIconColor,
                   ),
                 )
               : Icon(icon, size: size * 0.6),

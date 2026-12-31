@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../catalog/catalog_database.dart';
 import '../navidrome/navidrome_controller.dart';
 import '../navidrome/subsonic_client.dart';
+import '../ui/strings.dart';
 
 /// Écoute hors ligne : téléchargement de morceaux Navidrome et mode hors
 /// ligne, qui masque ce qui demande le réseau.
@@ -42,8 +43,10 @@ class OfflineController extends ChangeNotifier {
   var _received = 0;
   int? _expected;
   String? _error;
-  var _pumping = false;
-  var _prepared = false;
+  Future<void>? _running;
+  Completer<void>? _abort;
+  bool _clearing = false;
+  Future<void> Function()? onStreamingDisabled;
 
   /// Mode hors ligne : seule la musique locale et téléchargée est visible,
   /// sans appel au serveur.
@@ -66,6 +69,24 @@ class OfflineController extends ChangeNotifier {
   Future<void> load() async {
     _enabled = await _preferences.getBool(_enabledKey) ?? false;
     catalog.streamingHidden = _enabled;
+    navidrome.setOffline(_enabled);
+    // Après une restauration, la base peut survivre sans les fichiers.
+    final files = await catalog.offlineFiles();
+    if (files.isNotEmpty) {
+      try {
+        final present = <String>{};
+        if (await directory.exists()) {
+          await for (final entry in directory.list(followLinks: false)) {
+            if (entry is File) present.add(p.basename(entry.path));
+          }
+        }
+        await catalog.forgetDownloads(
+          files.where((name) => !present.contains(name)),
+        );
+      } on FileSystemException {
+        _error = S.offlineStorageUnavailable;
+      }
+    }
     notifyListeners();
   }
 
@@ -73,7 +94,11 @@ class OfflineController extends ChangeNotifier {
     if (value == _enabled) return;
     _enabled = value;
     catalog.streamingHidden = value;
-    if (value) _cancelQueue();
+    navidrome.setOffline(value);
+    if (value) {
+      _cancelQueue();
+      await onStreamingDisabled?.call();
+    }
     await _preferences.setBool(_enabledKey, value);
     notifyListeners();
     onCatalogChanged?.call();
@@ -86,7 +111,7 @@ class OfflineController extends ChangeNotifier {
 
   /// Ajoute à la file les morceaux Navidrome pas encore téléchargés.
   void download(Iterable<TrackRow> rows) {
-    if (_enabled || !navidrome.connected) return;
+    if (_enabled || _clearing || navidrome.client == null) return;
     for (final row in rows) {
       if (row.source != TrackSource.navidrome || row.offlineFile != null) {
         continue;
@@ -95,7 +120,7 @@ class OfflineController extends ChangeNotifier {
     }
     _error = null;
     notifyListeners();
-    unawaited(_pump());
+    _running ??= _pump().whenComplete(() => _running = null);
   }
 
   /// Retire des morceaux de l'appareil (et de la file d'attente).
@@ -114,15 +139,26 @@ class OfflineController extends ChangeNotifier {
 
   /// Supprime tous les téléchargements.
   Future<void> removeAll() async {
-    _cancelQueue();
-    await catalog.clearOfflineFiles();
-    if (await directory.exists()) {
-      await for (final entry in directory.list()) {
-        await entry.delete(recursive: true);
+    if (_clearing) return;
+    _clearing = true;
+    try {
+      _cancelQueue();
+      await _running;
+      await catalog.clearOfflineFiles();
+      if (await directory.exists()) {
+        await for (final entry in directory.list()) {
+          await entry.delete(recursive: true);
+        }
       }
+      _error = null;
+    } on FileSystemException {
+      _error = S.offlineRemoveFailed;
+      rethrow;
+    } finally {
+      _clearing = false;
+      notifyListeners();
+      onCatalogChanged?.call();
     }
-    notifyListeners();
-    onCatalogChanged?.call();
   }
 
   /// Supprime des fichiers devenus orphelins (morceaux retirés du serveur).
@@ -147,16 +183,17 @@ class OfflineController extends ChangeNotifier {
   }
 
   void _cancelQueue() {
+    final abort = _abort;
+    if (abort != null && !abort.isCompleted) abort.complete();
     _queue.clear();
     _pending.removeWhere((id) => id != _active?.id);
     notifyListeners();
   }
 
   Future<void> _pump() async {
-    if (_pumping) return;
-    _pumping = true;
     try {
-      await _prepare();
+      await Directory(p.join(directory.path, 'art')).create(recursive: true);
+      await excludeFromBackup?.call(directory.path);
       while (_queue.isNotEmpty) {
         final client = navidrome.client;
         if (client == null || _enabled) {
@@ -164,37 +201,49 @@ class OfflineController extends ChangeNotifier {
           break;
         }
         final row = _queue.removeAt(0);
+        final abort = _abort = Completer<void>();
         _active = row;
         _received = 0;
         _expected = row.fileSize;
         notifyListeners();
         try {
-          await _download(row, client);
-          onCatalogChanged?.call();
+          await _download(row, client, abort);
+          if (_queue.isEmpty || _queue.length % 10 == 0) {
+            onCatalogChanged?.call();
+          }
         } on _DownloadException catch (e) {
+          if (abort.isCompleted || client.closed) break;
           _error = e.message;
           // Réseau coupé ou clé refusée : inutile d'insister sur la suite.
           if (e.fatal) _cancelQueue();
         } finally {
+          _abort = null;
           _pending.remove(row.id);
           _active = null;
           notifyListeners();
         }
       }
+    } on Exception {
+      _error = S.offlineSaveFailed;
+      _cancelQueue();
     } finally {
-      _pumping = false;
+      if (_queue.isNotEmpty) _cancelQueue();
+      if (_error != null) onCatalogChanged?.call();
     }
   }
 
-  Future<void> _prepare() async {
-    if (_prepared) return;
-    await Directory(p.join(directory.path, 'art')).create(recursive: true);
-    await excludeFromBackup?.call(directory.path);
-    _prepared = true;
-  }
-
-  Future<void> _download(TrackRow row, SubsonicClient client) async {
-    final response = await _request(client, client.downloadUri(row.sourceId));
+  Future<void> _download(
+    TrackRow row,
+    SubsonicClient client,
+    Completer<void> abort,
+  ) async {
+    bool cancelled() => abort.isCompleted || client.closed || _enabled;
+    if (cancelled()) return;
+    final response = await _request(
+      client,
+      client.downloadUri(row.sourceId),
+      abort.future,
+    );
     final type = response.headers['content-type'] ?? '';
     if (response.statusCode != 200 ||
         type.contains('json') ||
@@ -208,43 +257,66 @@ class OfflineController extends ChangeNotifier {
       );
     }
     _expected = response.contentLength ?? row.fileSize;
-    final name = '${_safe(row.sourceId)}.${_extensionFor(type)}';
+    final name =
+        'track-${row.id}-${DateTime.now().microsecondsSinceEpoch}.${_extensionFor(type)}';
     final part = fileOf('$name.part');
-    final sink = part.openWrite();
+    final target = fileOf(name);
+    var renamed = false;
+    var attached = false;
     try {
-      await for (final chunk in response.stream) {
-        sink.add(chunk);
-        _received += chunk.length;
-        notifyListeners();
+      final sink = await part.open(mode: FileMode.write);
+      try {
+        await for (final chunk in response.stream.timeout(
+          const Duration(seconds: 30),
+        )) {
+          if (cancelled()) return;
+          await sink.writeFrom(chunk);
+          _received += chunk.length;
+          notifyListeners();
+        }
+      } on FileSystemException {
+        rethrow;
+      } on Exception {
+        if (cancelled()) return;
+        throw const _DownloadException(S.downloadInterrupted, fatal: true);
+      } finally {
+        await sink.close();
       }
-      await sink.close();
-    } on Exception {
-      await sink.close();
-      await _delete(part);
-      throw const _DownloadException(
-        'Téléchargement interrompu : connexion perdue.',
-        fatal: true,
-      );
-    }
-    await part.rename(fileOf(name).path);
-
-    final cover = row.coverArtId;
-    if (cover != null) {
-      final art = artworkOf(cover);
-      if (!await art.exists()) {
-        final bytes = await client.coverArt(cover);
-        if (bytes != null) await art.writeAsBytes(bytes, flush: true);
+      if (cancelled()) return;
+      if (_received == 0 ||
+          (_expected != null && _expected! > 0 && _received != _expected)) {
+        throw const _DownloadException(S.downloadIncomplete, fatal: false);
       }
+      final cover = row.coverArtId;
+      if (cover != null) {
+        final art = artworkOf(cover);
+        if (!await art.exists() && !cancelled()) {
+          final bytes = await client.coverArt(cover);
+          if (bytes != null && !cancelled()) {
+            await art.parent.create(recursive: true);
+            await art.writeAsBytes(bytes, flush: true);
+          }
+        }
+      }
+      if (cancelled()) return;
+      await part.rename(target.path);
+      renamed = true;
+      if (cancelled()) return;
+      attached = await catalog.attachDownload(row, name);
+    } finally {
+      if (!attached) await _delete(renamed ? target : part);
     }
-    await catalog.setOfflineFile(row.id, name);
   }
 
   static Future<StreamedResponse> _request(
     SubsonicClient client,
     Uri uri,
+    Future<void> abort,
   ) async {
     try {
-      return await client.send(uri).timeout(const Duration(seconds: 30));
+      return await client
+          .send(uri, abort: abort)
+          .timeout(const Duration(seconds: 30));
     } on Exception {
       throw const _DownloadException('Serveur injoignable.', fatal: true);
     }

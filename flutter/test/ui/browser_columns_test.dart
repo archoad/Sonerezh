@@ -33,7 +33,7 @@ void main() {
     );
     final navidrome = NavidromeController(catalog: db, store: _NoStore());
     final player = PlayerController(
-      resolveUri: (_) => null,
+      resolveUri: (_, {verify = true}) => null,
       handler: SonerezhAudioHandler(),
     );
 

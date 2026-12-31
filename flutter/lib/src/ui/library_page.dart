@@ -356,11 +356,18 @@ class _NavidromeButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rejected = AppScope.of(context).navidrome.keyRejected;
+    final navidrome = AppScope.of(context).navidrome;
+    final rejected = navidrome.keyRejected;
     return TextButton.icon(
       onPressed: () => showNavidromePage(context),
       icon: Icon(rejected ? Icons.sync_problem : Icons.cloud_outlined),
-      label: Text(rejected ? S.navidromeReconnect : S.useNavidrome),
+      label: Text(
+        rejected
+            ? S.navidromeReconnect
+            : navidrome.connected
+            ? S.navidrome
+            : S.useNavidrome,
+      ),
     );
   }
 }
@@ -403,12 +410,17 @@ class _EmptyLibrary extends StatelessWidget {
           ? S.navidromeKeyRejected
           : AppScope.of(context).offline.enabled
           ? S.emptyOffline
+          : navidrome.connected
+          ? navidrome.error ?? S.emptyServer
           : Platform.isIOS
           ? S.emptyIos
           : S.emptyFolder(library.root ?? ''),
       actions: [
         OutlinedButton.icon(
-          onPressed: library.scan,
+          onPressed: () {
+            library.scan();
+            navidrome.sync();
+          },
           icon: const Icon(Icons.refresh),
           label: const Text(S.rescan),
         ),
@@ -417,10 +429,7 @@ class _EmptyLibrary extends StatelessWidget {
             onPressed: () => _chooseFolder(library),
             child: const Text(S.chooseFolder),
           ),
-        if (!navidrome.connected ||
-            navidrome.keyRejected ||
-            AppScope.of(context).offline.enabled)
-          const _NavidromeButton(),
+        const _NavidromeButton(),
       ],
     );
   }

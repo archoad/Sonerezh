@@ -239,6 +239,7 @@ class _AlbumHeader extends StatelessWidget {
           OfflineButton(
             tracks: tracks.sublist(first, first + count),
             compact: true,
+            confirmRemoval: true,
           ),
           const SizedBox(width: 8),
           PlayTracksButton(

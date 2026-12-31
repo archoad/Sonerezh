@@ -62,6 +62,7 @@ class LibraryController extends ChangeNotifier {
     } else {
       _root = await _preferences.getString(_rootKey);
     }
+    catalog.localAvailable = _root != null;
     // Lisibilité et autorisations sont vérifiées par scan(), lancé au
     // démarrage : sous Android, le dossier est illisible avant l'autorisation.
     notifyListeners();
@@ -89,7 +90,18 @@ class LibraryController extends ChangeNotifier {
   /// pause : redemander ici la ferait réapparaître en boucle.
   Future<void> resume() async {
     if (_root == null || _scanning || _requestingAccess) return;
-    if (await location.hasAccess()) await scan();
+    if (await location.hasAccess()) {
+      await scan();
+    } else if (_access == AccessStatus.granted) {
+      _access = AccessStatus.denied;
+      _hideLocal();
+    }
+  }
+
+  void _hideLocal() {
+    catalog.localAvailable = false;
+    notifyListeners();
+    onCatalogChanged?.call();
   }
 
   Future<void> scan() async {
@@ -102,15 +114,16 @@ class LibraryController extends ChangeNotifier {
       _requestingAccess = false;
     }
     if (_access != AccessStatus.granted) {
-      notifyListeners();
+      _hideLocal();
       return;
     }
     if (!_isReadable(root)) {
       _rootUnreadable = true;
-      notifyListeners();
+      _hideLocal();
       return;
     }
     _rootUnreadable = false;
+    catalog.localAvailable = true;
     _scanning = true;
     _scanned = 0;
     var refreshedAt = 0;
@@ -144,7 +157,7 @@ class LibraryController extends ChangeNotifier {
   /// Chemin absolu d'un morceau local d'après son chemin relatif.
   String? pathOfLocal(String sourceId) {
     final root = _root;
-    if (root == null) return null;
+    if (root == null || !catalog.localAvailable) return null;
     return p.joinAll([root, ...sourceId.split('/')]);
   }
 

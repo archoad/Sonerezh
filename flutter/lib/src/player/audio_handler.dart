@@ -35,6 +35,14 @@ class SonerezhAudioHandler extends BaseAudioHandler with SeekHandler {
     _publishCurrent(player.currentIndex);
   }
 
+  /// Libère aussi les URL conservées par le lecteur natif.
+  Future<void> clearQueue() async {
+    await player.stop();
+    await player.clearAudioSources();
+    queue.add(const []);
+    mediaItem.add(null);
+  }
+
   /// Met à jour un élément de la file (pochette trouvée après coup).
   void updateItem(int index, MediaItem item) {
     final items = [...queue.value];
@@ -45,7 +53,12 @@ class SonerezhAudioHandler extends BaseAudioHandler with SeekHandler {
   }
 
   @override
-  Future<void> play() => player.play();
+  Future<void> play() async {
+    if (player.processingState == ProcessingState.completed) {
+      await player.seek(Duration.zero, index: 0);
+    }
+    await player.play();
+  }
 
   @override
   Future<void> pause() => player.pause();
@@ -109,7 +122,8 @@ class SonerezhAudioHandler extends BaseAudioHandler with SeekHandler {
   }
 
   void _broadcast(PlaybackEvent? _) {
-    final playing = player.playing;
+    final playing =
+        player.playing && player.processingState != ProcessingState.completed;
     playbackState.add(
       playbackState.value.copyWith(
         controls: [

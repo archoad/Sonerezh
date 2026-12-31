@@ -25,7 +25,7 @@ class PlayerBar extends StatelessWidget {
         final row = current?.row;
         return Container(
           height: 76,
-          color: theme.panel,
+          color: theme.playerBar,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(
             children: [

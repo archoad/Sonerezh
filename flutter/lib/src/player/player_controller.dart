@@ -11,7 +11,8 @@ import '../ui/strings.dart';
 import 'audio_handler.dart';
 
 /// Adresse du son d'un morceau (fichier ou flux) ; `null` si indisponible.
-typedef TrackUriResolver = Uri? Function(TrackRow track);
+/// Avec [verify], la présence des fichiers est contrôlée sur le disque.
+typedef TrackUriResolver = Uri? Function(TrackRow track, {bool verify});
 
 /// Fournit un fichier de pochette pour l'écran verrouillé, qui n'accepte
 /// qu'une URI, d'après une référence `artworkRefOf`.
@@ -31,6 +32,7 @@ class PlayerController extends ChangeNotifier {
         _attachArtwork();
       }),
       player.playerStateStream.listen((_) => notifyListeners()),
+      player.errorStream.listen((_) => _playbackFailed()),
       player.durationStream.listen((_) => notifyListeners()),
     ];
   }
@@ -42,10 +44,14 @@ class PlayerController extends ChangeNotifier {
 
   var _queue = const <TrackItem>[];
   String? _error;
+  int _revision = 0;
+  bool _resetting = false;
+  bool _hasStreams = false;
 
   AudioPlayer get _player => handler.player;
   List<TrackItem> get queue => _queue;
-  bool get playing => _player.playing;
+  bool get playing =>
+      _player.playing && _player.processingState != ProcessingState.completed;
   Duration? get duration => _player.duration;
   Stream<Duration> get positionStream => _player.positionStream;
   Duration get position => _player.position;
@@ -69,40 +75,93 @@ class PlayerController extends ChangeNotifier {
   /// Joue [items] à partir de [start] : la file devient la liste affichée,
   /// comme un double-clic dans iTunes.
   Future<void> playQueue(List<TrackItem> items, int start) async {
+    if (_resetting) return;
     final queue = <TrackItem>[];
     final media = <MediaItem>[];
     final sources = <AudioSource>[];
-    var initialIndex = 0;
+    int? initialIndex;
+    var streams = false;
     for (var i = 0; i < items.length; i++) {
-      final uri = _resolveUri(items[i].row);
+      // Seul le morceau de départ est contrôlé sur le disque : une file de
+      // plusieurs milliers de morceaux ne doit pas bloquer l'interface. Un
+      // autre fichier manquant est signalé par errorStream à son tour.
+      final uri = _resolveUri(items[i].row, verify: i == start);
       if (uri == null) continue;
       if (i == start) initialIndex = queue.length;
+      streams |= uri.isScheme('https');
       queue.add(items[i]);
       media.add(mediaItemFor(items[i]));
       sources.add(AudioSource.uri(uri, tag: items[i].row.id));
     }
-    if (sources.isEmpty) return;
+    if (initialIndex == null) {
+      _error = S.trackUnavailable;
+      notifyListeners();
+      return;
+    }
+    final revision = ++_revision;
+    _hasStreams = streams;
     _queue = queue;
     _error = null;
     notifyListeners();
     try {
       await handler.loadQueue(media, sources, initialIndex);
-      unawaited(handler.play());
-    } on PlayerException catch (e) {
-      _error = e.message ?? e.toString();
-      notifyListeners();
+      if (revision != _revision) return;
+      unawaited(_attachArtwork());
+      unawaited(_play(revision));
     } on PlayerInterruptedException {
       // Une autre file a été demandée entre-temps.
+    } on Exception {
+      if (revision == _revision) _playbackFailed();
+    }
+  }
+
+  void _playbackFailed() {
+    // Une exception native peut contenir l’URL complète du flux.
+    _error = S.playbackFailed;
+    notifyListeners();
+  }
+
+  Future<void> _play(int revision) async {
+    try {
+      await handler.play();
+    } on PlayerInterruptedException {
+      // Changement de file.
+    } on Exception {
+      if (_revision == revision) _playbackFailed();
+    }
+  }
+
+  /// Une file contenant un flux signé ne survit pas à la session.
+  /// Les files exclusivement locales restent intactes.
+  Future<void> clearRemote({bool streamsOnly = false}) async {
+    if (_resetting ||
+        (streamsOnly
+            ? !_hasStreams
+            : !_queue.any(
+                (item) => item.row.source == TrackSource.navidrome,
+              ))) {
+      return;
+    }
+    _resetting = true;
+    _revision++;
+    _queue = const [];
+    _error = null;
+    _hasStreams = false;
+    notifyListeners();
+    try {
+      await handler.clearQueue();
+    } finally {
+      _resetting = false;
     }
   }
 
   /// Passe au morceau [index] de la file et le joue.
   Future<void> jumpTo(int index) async {
     await handler.skipToQueueItem(index);
-    unawaited(handler.play());
+    unawaited(_play(_revision));
   }
 
-  Future<void> togglePlay() => playing ? handler.pause() : handler.play();
+  Future<void> togglePlay() => playing ? handler.pause() : _play(_revision);
   Future<void> next() => handler.skipToNext();
   Future<void> previous() => handler.skipToPrevious();
   Future<void> seek(Duration position) => handler.seek(position);
@@ -131,13 +190,22 @@ class PlayerController extends ChangeNotifier {
     if (ref == null) return;
     final items = handler.queue.value;
     if (index >= items.length || items[index].artUri != null) return;
-    final uri = await provider(ref);
-    if (uri == null || _player.currentIndex != index) return;
+    final revision = _revision;
+    final Uri? uri;
+    try {
+      uri = await provider(ref);
+    } on Exception {
+      return;
+    }
+    if (uri == null || _revision != revision || _player.currentIndex != index) {
+      return;
+    }
     handler.updateItem(index, items[index].copyWith(artUri: uri));
   }
 
   @override
   void dispose() {
+    _revision++;
     for (final s in _subscriptions) {
       s.cancel();
     }
