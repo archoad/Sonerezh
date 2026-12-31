@@ -237,7 +237,6 @@ flowchart LR
 | `ui/` | Interface : `phone/`, `desktop/` et composants communs |
 
 La partie native de CarPlay se trouve dans `flutter/ios/Runner/CarPlay.swift`.
-Les choix techniques sont détaillés dans [CLAUDE.md](CLAUDE.md).
 
 Principales bibliothèques : [drift](https://pub.dev/packages/drift),
 [just_audio](https://pub.dev/packages/just_audio),

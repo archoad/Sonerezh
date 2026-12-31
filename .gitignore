@@ -6,6 +6,10 @@
 *.ogg
 *.aac
 
+
+CLAUDE.md
+AGENTS.md
+
 # Bases locales, secrets et signature.
 *.sqlite
 *.sqlite-*
