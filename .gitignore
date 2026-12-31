@@ -22,3 +22,7 @@ key.properties
 local.properties
 
 .DS_Store
+
+# Pages web et captures App Store : gardées hors du dépôt.
+/web/
+/store/

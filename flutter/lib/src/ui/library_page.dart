@@ -232,7 +232,9 @@ class _Toolbar extends StatelessWidget {
           const SizedBox(width: 16),
           Expanded(
             child: Text(
-              library.root ?? '',
+              // Sous iOS, le dossier est imposé (Documents de l'appli) : son
+              // chemin, illisible, n'apprend rien à l'utilisateur.
+              Platform.isIOS ? '' : library.root ?? '',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.secondaryText,
               ),
