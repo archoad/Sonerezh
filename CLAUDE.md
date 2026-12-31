@@ -192,7 +192,8 @@ Android Auto et CarPlay ne lisent que ce catalogue.
   colonnes `format` et `bitrateKbps`, base v5, mesurées sur les frames MP3
   en local, `suffix` et `bitRate` de Navidrome) ; `strings.dart` regroupe tous les textes français (à traduire
   plus tard) ; pochettes lues à la demande dans les tags (`ArtworkCache`).
-- Thème (`ui/theme.dart`) : beige partout, sans variante sombre du
+- Thème (`ui/theme.dart`) : beige grisé `#B1A88B` partout (surimpression
+  et ligne choisie `#A29774`), sans variante sombre du
   système, texte et icônes bleu nuit ; la variante sombre de
   `sonerezhTheme` ne sert qu'à la page d'album du téléphone.
   `widgets/page_backdrop.dart` : dessin de la page en surimpression

@@ -4,12 +4,14 @@ import 'package:material_ui/material_ui.dart';
 const sonerezhBlue = Color(0xFF08275E);
 const sonerezhGold = Color(0xFFF6CD65);
 
-/// Beiges accordés au bleu nuit et au doré des icônes, du plus clair au plus
-/// foncé.
-const _cream = Color(0xFFEADBB9);
-const _beige = Color(0xFFD6C197);
-const _sand = Color(0xFFCAB384);
-const _darkSand = Color(0xFFC6AE7F);
+/// Beiges grisés accordés au bleu nuit et au doré des icônes, du plus clair
+/// au plus foncé (même teinte que le fond, choisi par l'utilisateur).
+const _cream = Color(0xFFCAC3B0);
+const _beige = Color(0xFFB1A88B);
+const _sand = Color(0xFFA9A081);
+
+/// Surimpression des dessins et sélection.
+const _darkSand = Color(0xFFA29774);
 
 /// Aplat des boutons de lecture, sous une icône bleu nuit.
 const playButtonColor = Color(0xFFF2E5C6);
@@ -31,19 +33,19 @@ ThemeData sonerezhTheme(Brightness brightness) {
       : base.copyWith(
           primary: sonerezhBlue,
           onPrimary: _cream,
-          secondaryContainer: const Color(0xFFC2A66C),
+          secondaryContainer: _darkSand,
           onSecondaryContainer: sonerezhBlue,
           surface: _beige,
           onSurface: const Color(0xFF1C2333),
-          onSurfaceVariant: const Color(0xFF443A24),
+          onSurfaceVariant: const Color(0xFF3A3322),
           surfaceTint: Colors.transparent,
           surfaceContainerLowest: _cream,
           surfaceContainerLow: _beige,
           surfaceContainer: _cream,
           surfaceContainerHigh: _cream,
           surfaceContainerHighest: _sand,
-          outline: const Color(0xFF75643F),
-          outlineVariant: const Color(0xFFAD9566),
+          outline: const Color(0xFF615A42),
+          outlineVariant: const Color(0xFF958A64),
         );
   return ThemeData(
     colorScheme: scheme,
@@ -59,7 +61,7 @@ ThemeData sonerezhTheme(Brightness brightness) {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     ),
     dividerTheme: DividerThemeData(
-      color: dark ? Colors.white12 : const Color(0xFFB39B6C),
+      color: dark ? Colors.white12 : const Color(0xFF958A64),
       space: 1,
       thickness: 0.5,
     ),
@@ -68,7 +70,7 @@ ThemeData sonerezhTheme(Brightness brightness) {
       thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5),
       overlayShape: SliderComponentShape.noOverlay,
       activeTrackColor: dark ? Colors.white70 : sonerezhBlue,
-      inactiveTrackColor: dark ? Colors.white24 : const Color(0xFFAD9566),
+      inactiveTrackColor: dark ? Colors.white24 : const Color(0xFF958A64),
       thumbColor: dark ? Colors.white : sonerezhBlue,
     ),
     visualDensity: VisualDensity.compact,
@@ -79,7 +81,7 @@ ThemeData sonerezhTheme(Brightness brightness) {
 extension SonerezhColors on ThemeData {
   bool get _dark => brightness == Brightness.dark;
 
-  Color get secondaryText => _dark ? Colors.white54 : const Color(0xFF4A402B);
+  Color get secondaryText => _dark ? Colors.white54 : const Color(0xFF3A3322);
 
   /// Fond des en-têtes de colonnes et des barres.
   Color get panel => _dark ? const Color(0xFF2A2A2A) : _sand;
@@ -87,7 +89,9 @@ extension SonerezhColors on ThemeData {
   /// Dessin en surimpression sur le fond des pages.
   Color get watermark => _dark ? Colors.white10 : _darkSand;
 
-  Color get selection => sonerezhGold.withValues(alpha: _dark ? 0.2 : 0.55);
+  /// Ligne choisie (colonnes, liste) : la couleur de la surimpression.
+  Color get selection =>
+      _dark ? sonerezhGold.withValues(alpha: 0.2) : _darkSand;
 
   /// Filet de séparation discret (celui du thème des séparateurs).
   Color get hairline => dividerTheme.color ?? dividerColor;
