@@ -9,6 +9,7 @@
 
 CLAUDE.md
 AGENTS.md
+docs/sonerezh.svg
 
 # Bases locales, secrets et signature.
 *.sqlite

@@ -269,7 +269,8 @@ fichier audio au dépôt : les tests fabriquent leurs propres tags.
 ## Licence
 
 Sonerezh est un logiciel libre distribué sous la licence
-[GNU General Public License version 3](LICENSE) (GPL v3) : vous pouvez
+[GNU General Public License](LICENSE), version 3 ou (à votre choix) toute
+version ultérieure (GPL-3.0-or-later) : vous pouvez
 l'utiliser, l'étudier, le modifier et le redistribuer, à condition que toute
 version redistribuée, modifiée ou non, reste sous la même licence et soit
 accompagnée de son code source.
